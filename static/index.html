@@ -1,0 +1,3094 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WhatsApp Forensic & Media Viewer</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.ico" />
+  <style>
+    :root {
+      /* Paleta Moderna DFIR / Cyber Forensics (Inspirada em Magnet AXIOM, Cellebrite Inseyets & Linear Dark) */
+      --bg-app: #070b12;
+      --bg-panel: #0d131f;
+      --bg-header: #121a2a;
+      --bg-input: #172236;
+      --bg-hover: rgba(56, 189, 248, 0.06);
+      --bg-active: rgba(16, 185, 129, 0.12);
+      --bg-chat: #080d16;
+      --bubble-out: linear-gradient(135deg, #065f46 0%, #047857 100%);
+      --bubble-in: #141e30;
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --accent: #10b981;
+      --accent-hover: #34d399;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --info: #38bdf8;
+      --border: rgba(148, 163, 184, 0.14);
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: "JetBrains Mono", "Fira Code", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    /* Scrollbars customizadas finas */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(7, 11, 18, 0.4);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.25);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(56, 189, 248, 0.45);
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      background: rgba(15, 23, 42, 0.65);
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      color: #7dd3fc;
+      font-size: 0.92em;
+    }
+
+    /* Top Bar — Glassmorphic Command Header */
+    .topbar {
+      background: rgba(13, 19, 31, 0.88);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-shrink: 0;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+      z-index: 20;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .logo-badge {
+      background: linear-gradient(135deg, #10b981 0%, #0ea5e9 100%);
+      color: #04080e;
+      font-weight: 800;
+      font-size: 12.5px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      letter-spacing: 0.4px;
+      white-space: nowrap;
+      box-shadow: 0 0 18px rgba(16, 185, 129, 0.32);
+      text-transform: uppercase;
+    }
+
+    .status-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      overflow: hidden;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pill {
+      background: rgba(23, 34, 54, 0.72);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+
+    .pill:hover {
+      border-color: rgba(56, 189, 248, 0.4);
+      background: rgba(30, 41, 59, 0.9);
+    }
+
+    .pill strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .btn {
+      background: rgba(23, 34, 54, 0.85);
+      color: var(--text-primary);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+    }
+
+    .btn:hover:not(:disabled) {
+      background: #1e293b;
+      border-color: rgba(56, 189, 248, 0.45);
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    }
+
+    .btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+      color: #04100c;
+      border-color: #34d399;
+      font-weight: 700;
+      box-shadow: 0 2px 12px rgba(16, 185, 129, 0.25);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: linear-gradient(135deg, #34d399 0%, #10b981 100%);
+      border-color: #6ee7b7;
+      box-shadow: 0 4px 16px rgba(16, 185, 129, 0.4);
+    }
+
+    /* Main Workspace */
+    .workspace {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+    }
+
+    /* Left Sidebar — Artifact & Intelligence Explorer */
+    .sidebar {
+      width: 475px;
+      min-width: 360px;
+      max-width: 55vw;
+      background: var(--bg-panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      box-shadow: 4px 0 24px rgba(0, 0, 0, 0.25);
+      z-index: 10;
+    }
+
+    /* Mode Tabs — Segmented Dock */
+    .nav-tabs {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      background: #090e17;
+      padding: 5px 6px 0 6px;
+      gap: 2px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .nav-tab {
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      border-radius: 7px 7px 0 0;
+      color: var(--text-secondary);
+      padding: 8px 2px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      transition: all 0.15s ease;
+    }
+
+    .nav-tab:hover {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .nav-tab.active {
+      color: #34d399;
+      border-bottom-color: #10b981;
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.14) 0%, rgba(16, 185, 129, 0.03) 100%);
+    }
+
+    /* Filter Area inside Sidebar */
+    .sidebar-controls {
+      padding: 12px 14px;
+      background: rgba(18, 26, 42, 0.65);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      flex-shrink: 0;
+    }
+
+    .search-row {
+      display: flex;
+      gap: 7px;
+    }
+
+    .input-text, .select-box {
+      background: var(--bg-input);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      color: var(--text-primary);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      width: 100%;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    .input-text:focus, .select-box:focus {
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15);
+    }
+
+    .filter-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .chip {
+      background: rgba(15, 23, 42, 0.75);
+      color: var(--text-secondary);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.14s ease;
+    }
+
+    .chip:hover {
+      border-color: rgba(56, 189, 248, 0.4);
+      color: var(--text-primary);
+    }
+
+    .chip.active {
+      background: rgba(16, 185, 129, 0.18);
+      color: #6ee7b7;
+      border-color: #10b981;
+      font-weight: 600;
+      box-shadow: 0 0 12px rgba(16, 185, 129, 0.2);
+    }
+
+    .sidebar-count {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.2px;
+      color: var(--text-secondary);
+      padding: 0 2px;
+      display: flex;
+      justify-content: space-between;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* List Container */
+    .sidebar-list {
+      flex: 1;
+      overflow-y: auto;
+    }
+
+    .list-item {
+      padding: 12px 15px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+      border-left: 3px solid transparent;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .list-item:hover {
+      background: var(--bg-hover);
+      border-left-color: rgba(56, 189, 248, 0.45);
+    }
+
+    .list-item.active {
+      background: var(--bg-active);
+      border-left: 3px solid var(--accent);
+    }
+
+    .item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .item-title {
+      font-weight: 600;
+      font-size: 13.5px;
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .item-date {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .item-sub {
+      font-size: 12px;
+      color: var(--text-secondary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      line-height: 1.4;
+    }
+
+    .item-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 3px;
+    }
+
+    .badge {
+      font-size: 10.5px;
+      font-weight: 500;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      color: #cbd5e1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .badge-media {
+      background: rgba(16, 185, 129, 0.15);
+      border-color: rgba(16, 185, 129, 0.35);
+      color: #6ee7b7;
+    }
+
+    .badge-group {
+      background: rgba(56, 189, 248, 0.15);
+      border-color: rgba(56, 189, 248, 0.35);
+      color: #7dd3fc;
+    }
+
+    .badge-cpf {
+      background: rgba(245, 158, 11, 0.18);
+      border-color: rgba(245, 158, 11, 0.4);
+      color: #fcd34d;
+      font-weight: 600;
+    }
+
+    .badge-link {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: rgba(56, 189, 248, 0.35);
+      color: #7dd3fc;
+      text-decoration: none;
+    }
+
+    /* Right Chat Panel — Evidence Canvas */
+    .chat-panel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-chat);
+      min-width: 0;
+      position: relative;
+    }
+
+    .chat-header {
+      background: rgba(18, 26, 42, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      padding: 11px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .chat-header-info {
+      min-width: 0;
+    }
+
+    .chat-header-title {
+      font-size: 15px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .chat-header-sub {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .chat-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+
+    .chat-pagination-bar {
+      background: rgba(13, 19, 31, 0.92);
+      border-bottom: 1px solid var(--border);
+      padding: 6px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      font-family: var(--font-mono);
+      color: var(--text-secondary);
+      flex-shrink: 0;
+    }
+
+    .chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px 5%;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background-color: #070b12;
+      background-image:
+        radial-gradient(at 15% 15%, rgba(16, 185, 129, 0.04) 0px, transparent 50%),
+        radial-gradient(at 85% 85%, rgba(56, 189, 248, 0.04) 0px, transparent 50%),
+        radial-gradient(rgba(148, 163, 184, 0.06) 1px, transparent 0);
+      background-size: 100% 100%, 100% 100%, 24px 24px;
+    }
+
+    .empty-state {
+      margin: auto;
+      text-align: center;
+      color: var(--text-secondary);
+      max-width: 680px;
+      padding: 32px;
+      background: rgba(13, 19, 31, 0.72);
+      backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    }
+
+    .empty-state h2 {
+      color: var(--text-primary);
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      letter-spacing: -0.3px;
+    }
+
+    .date-divider {
+      align-self: center;
+      background: rgba(18, 26, 42, 0.9);
+      backdrop-filter: blur(8px);
+      color: #cbd5e1;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 14px;
+      border-radius: 999px;
+      margin: 10px 0;
+      border: 1px solid var(--border);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+
+    .msg-row {
+      display: flex;
+      flex-direction: column;
+      max-width: 74%;
+    }
+
+    .msg-row.out {
+      align-self: flex-end;
+    }
+
+    .msg-row.in {
+      align-self: flex-start;
+    }
+
+    .msg-bubble {
+      padding: 10px 13px;
+      border-radius: 12px;
+      position: relative;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      word-wrap: break-word;
+      line-height: 1.46;
+      font-size: 13.5px;
+    }
+
+    .msg-row.out .msg-bubble {
+      background: var(--bubble-out);
+      border-top-right-radius: 3px;
+      border-color: rgba(52, 211, 153, 0.25);
+    }
+
+    .msg-row.in .msg-bubble {
+      background: var(--bubble-in);
+      border-top-left-radius: 3px;
+      border-color: rgba(148, 163, 184, 0.14);
+    }
+
+    .msg-bubble.highlight-target {
+      outline: 2px solid var(--warning);
+      box-shadow: 0 0 24px rgba(245, 158, 11, 0.6);
+      animation: pulseHighlight 2.2s ease-in-out 2;
+    }
+
+    @keyframes pulseHighlight {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.015); }
+    }
+
+    .msg-sender {
+      font-size: 12px;
+      font-weight: 700;
+      color: #38bdf8;
+      margin-bottom: 4px;
+      letter-spacing: 0.1px;
+    }
+
+    .msg-row.out .msg-sender {
+      color: #a7f3d0;
+    }
+
+    .msg-text {
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .msg-text a {
+      color: #7dd3fc;
+      text-decoration: underline;
+    }
+
+    .msg-meta {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: rgba(241, 245, 249, 0.7);
+      margin-top: 6px;
+    }
+
+    /* Media attachments inside bubble */
+    .msg-media-box {
+      margin: 5px 0 7px 0;
+      border-radius: 9px;
+      overflow: hidden;
+      background: rgba(7, 11, 18, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 8px;
+    }
+
+    .msg-media-img {
+      max-width: 330px;
+      max-height: 310px;
+      border-radius: 7px;
+      display: block;
+      cursor: zoom-in;
+      object-fit: cover;
+      transition: transform 0.2s ease;
+    }
+
+    .msg-media-img:hover {
+      transform: scale(1.01);
+    }
+
+    .msg-audio-player {
+      width: 290px;
+      max-width: 100%;
+      height: 38px;
+      margin-top: 2px;
+    }
+
+    .media-filename {
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.82);
+      margin-top: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .media-missing {
+      font-size: 11.5px;
+      color: #fca5a5;
+      padding: 7px 9px;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px dashed rgba(239, 68, 68, 0.45);
+      border-radius: 6px;
+    }
+
+    .sha256-box {
+      margin-top: 6px;
+      padding: 5px 8px;
+      background: rgba(7, 11, 18, 0.65);
+      border: 1px solid rgba(56, 189, 248, 0.18);
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: #cbd5e1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      word-break: break-all;
+    }
+
+    .sha256-label {
+      color: #38bdf8;
+      font-weight: 700;
+      user-select: none;
+      margin-right: 4px;
+    }
+
+    .sha256-val {
+      user-select: all;
+      flex: 1;
+    }
+
+    .sha256-copy-btn {
+      background: rgba(30, 41, 59, 0.9);
+      color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 5px;
+      padding: 2px 7px;
+      font-family: var(--font-sans);
+      font-size: 10px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: all 0.14s ease;
+    }
+
+    .sha256-copy-btn:hover {
+      background: var(--accent);
+      color: #04100c;
+      border-color: var(--accent);
+    }
+
+    mark.hl {
+      background: #f59e0b;
+      color: #081217;
+      padding: 0 3px;
+      border-radius: 3px;
+      font-weight: 700;
+    }
+
+    /* Media Gallery Card inside Sidebar */
+    .media-card {
+      padding: 12px 14px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      transition: background 0.14s ease;
+    }
+
+    .media-card:hover {
+      background: var(--bg-hover);
+    }
+
+    .media-thumb {
+      width: 62px;
+      height: 62px;
+      border-radius: 8px;
+      object-fit: cover;
+      background: #172236;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+      cursor: zoom-in;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+    }
+
+    .media-card-body {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    /* Modals — Deep Glass Overlay */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 7, 13, 0.78);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      padding: 20px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-box {
+      background: rgba(13, 19, 31, 0.96);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 14px;
+      width: 100%;
+      max-width: 660px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .form-group label {
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    .lightbox-img {
+      max-width: 92vw;
+      max-height: 86vh;
+      border-radius: 10px;
+      box-shadow: 0 16px 48px rgba(0,0,0,0.85);
+    }
+
+    /* Forensic Command Center Empty State Cards */
+    .cmd-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 18px;
+      text-align: left;
+    }
+
+    .cmd-card {
+      background: rgba(23, 34, 54, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .cmd-card:hover {
+      background: rgba(30, 41, 59, 0.95);
+      border-color: rgba(56, 189, 248, 0.45);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+    }
+
+    .cmd-card-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .cmd-card-desc {
+      font-size: 11px;
+      color: var(--text-secondary);
+      line-height: 1.35;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Barra Superior -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="logo-badge">🕵️‍♂️ WhatsApp Forensic Workstation</div>
+      <div class="status-pills" id="statusPills">
+        <span class="pill">Carregando dados...</span>
+      </div>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
+      <button class="btn" style="background:rgba(139,92,246,0.18); border-color:#8b5cf6; color:#c4b5fd; font-weight:600;" onclick="openDataScienceModal()">📊 Ciência de Dados & Estatísticas</button>
+      <button class="btn" style="background:rgba(245,158,11,0.16); border-color:#f59e0b; color:#fbbf24; font-weight:600;" onclick="openTamperDetectorModal()">🚨 Detector de Alteração / Exclusão</button>
+      <button class="btn" style="background:rgba(56,189,248,0.16); border-color:#38bdf8; color:#7dd3fc; font-weight:600;" onclick="openChainOfCustodyModal()">🛡️ Cadeia de Custódia & Laudo (<span id="evidenceCountBadge">0</span>)</button>
+      <button class="btn btn-primary" onclick="openConfigModal()">📁 Trocar Pasta / Arquivos</button>
+      <button class="btn" style="background:rgba(239,68,68,0.18); border-color:#ef4444; color:#fca5a5;" onclick="shutdownServer()">🛑 Desligar</button>
+    </div>
+  </header>
+
+  <!-- Área Principal -->
+  <div class="workspace">
+    <!-- Painel Esquerdo: Navegação e Buscas Especializadas -->
+    <aside class="sidebar">
+      <nav class="nav-tabs">
+        <button class="nav-tab active" data-tab="chats" onclick="switchTab('chats')">
+          <span>💬</span><span>Conversas</span>
+        </button>
+        <button class="nav-tab" data-tab="search" onclick="switchTab('search')">
+          <span>🔍</span><span>Texto</span>
+        </button>
+        <button class="nav-tab" data-tab="cpf" onclick="switchTab('cpf')">
+          <span>🪪</span><span>Perícia/CPF</span>
+        </button>
+        <button class="nav-tab" data-tab="links" onclick="switchTab('links')">
+          <span>🔗</span><span>Links</span>
+        </button>
+        <button class="nav-tab" data-tab="media" onclick="switchTab('media')">
+          <span>🎵🖼️</span><span>Mídias</span>
+        </button>
+        <button class="nav-tab" data-tab="rankings" onclick="switchTab('rankings')">
+          <span>🏆</span><span>Rankings</span>
+        </button>
+        <button class="nav-tab" data-tab="contacts" onclick="switchTab('contacts')">
+          <span>👤</span><span>Contatos</span>
+        </button>
+      </nav>
+
+      <!-- Controles Dinâmicos da Aba Selecionada -->
+      <div class="sidebar-controls" id="sidebarControls"></div>
+
+      <!-- Lista de Resultados / Conversas -->
+      <div class="sidebar-list" id="sidebarList"></div>
+    </aside>
+
+    <!-- Painel Direito: Visualizador de Mensagens da Conversa -->
+    <main class="chat-panel">
+      <div class="chat-header" id="chatHeader" style="display: none;">
+        <div class="chat-header-info">
+          <div class="chat-header-title" id="chatTitle">Selecione uma conversa</div>
+          <div class="chat-header-sub" id="chatSub"></div>
+        </div>
+        <div class="chat-header-actions">
+          <input type="text" id="inChatSearchInput" class="input-text" style="width: 190px; padding: 5px 9px;" placeholder="Buscar nesta conversa..." onkeydown="if(event.key==='Enter') searchInCurrentChat()" />
+          <button class="btn" onclick="searchInCurrentChat()">Buscar</button>
+          <button class="btn" onclick="filterMediaCurrentChat()">Mídias do Chat</button>
+          <button class="btn" onclick="rankingInCurrentChat()">🏆 Ranking do Chat</button>
+          <button class="btn" style="border-color:rgba(139,92,246,0.45); color:#c4b5fd;" onclick="openDataScienceModal(currentSessionPk)">📊 Ciência de Dados</button>
+          <button class="btn" onclick="showChatInfoModal()">Info</button>
+        </div>
+      </div>
+
+      <div class="chat-pagination-bar" id="chatPagination" style="display: none;">
+        <span id="chatRangeLabel">Mensagens</span>
+        <div style="display: flex; gap: 6px;">
+          <button class="btn" id="btnFirstPage" onclick="loadChatPage('first')">⏮ Início</button>
+          <button class="btn" id="btnPrevPage" onclick="loadChatPage('prev')">◀ Anteriores</button>
+          <button class="btn" id="btnNextPage" onclick="loadChatPage('next')">Próximas ▶</button>
+          <button class="btn" id="btnLastPage" onclick="loadChatPage('last')">Fim ⏭</button>
+        </div>
+      </div>
+
+      <div class="chat-messages" id="chatMessages">
+        <div class="empty-state">
+          <div style="display:inline-flex; align-items:center; gap:8px; padding:4px 12px; border-radius:999px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); color:#34d399; font-size:11px; font-weight:700; margin-bottom:12px;">
+            <span>🔒 ESTAÇÃO FORENSE DIGITAL READ-ONLY (mode=ro)</span>
+          </div>
+          <h2>WhatsApp Forensic SQLite & Media Workstation</h2>
+          <p style="font-size:13px; line-height:1.5; max-width:560px; margin:0 auto;">
+            Selecione uma conversa à esquerda ou acione um dos módulos periciais abaixo para auditar mensagens, documentos, hashes <code>SHA-256</code>, coordenadas <code>GPS</code>, rankings e integridade do banco.
+          </p>
+          <div class="cmd-grid">
+            <div class="cmd-card" onclick="openDataScienceModal()">
+              <div class="cmd-card-title" style="color:#c4b5fd;">📊 Ciência de Dados & Linha do Tempo</div>
+              <div class="cmd-card-desc">Analisa quando no tempo mais mensagens foram enviadas, para quem, Z-Score de picos e Heatmap 7×24.</div>
+            </div>
+            <div class="cmd-card" onclick="openTamperDetectorModal()">
+              <div class="cmd-card-title" style="color:#fbbf24;">🚨 Detector de Alteração</div>
+              <div class="cmd-card-desc">Audita cabeçalho SQLite, lacunas de Z_PK apagados e divergências de mídias no disco.</div>
+            </div>
+            <div class="cmd-card" onclick="openChainOfCustodyModal()">
+              <div class="cmd-card-title" style="color:#38bdf8;">🛡️ Cadeia de Custódia & Laudo</div>
+              <div class="cmd-card-desc">Verifica hashes SHA-256/MD5 dos bancos, Z_UUID e gera o Relatório Pericial em PDF/HTML.</div>
+            </div>
+            <div class="cmd-card" onclick="switchTab('rankings')">
+              <div class="cmd-card-title" style="color:#34d399;">🏆 Rankings de Mídias e Msgs</div>
+              <div class="cmd-card-desc">Rankeia quem enviou mais mensagens e mais mídias com sub-áreas para fotos, áudios e GPS.</div>
+            </div>
+            <div class="cmd-card" onclick="switchTab('cpf')">
+              <div class="cmd-card-title" style="color:#fcd34d;">🪪 Scanner Pericial (CPF/Docs/R$)</div>
+              <div class="cmd-card-desc">Extrai CPFs validados matematicamente, RG/CNH, valores em R$, contas bancárias e e-mails.</div>
+            </div>
+            <div class="cmd-card" onclick="switchTab('media')">
+              <div class="cmd-card-title" style="color:#7dd3fc;">🎵🖼️ Galeria Forense & EXIF/GPS</div>
+              <div class="cmd-card-desc">Inspeciona áudios .opus/.aac, fotos .jpg, hashes SHA-256, resolução e mapa GPS interativo.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modal: Trocar Pasta / Arquivos -->
+  <div class="modal-backdrop" id="configModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3>Configurar Caminho dos Arquivos (Reutilizável)</h3>
+        <button class="btn" onclick="closeConfigModal()">✕</button>
+      </div>
+      <p style="font-size:12.5px; color:var(--text-secondary);">
+        Você pode trocar os arquivos dentro da pasta atual ou apontar para outra pasta de backup do WhatsApp a qualquer momento.
+      </p>
+      <div>
+        <button class="btn btn-primary" onclick="browseNativeFolder()">📂 Selecionar Pasta via Janela do Sistema (Tkinter/Nativo)</button>
+      </div>
+      <div class="form-group">
+        <label>Pasta Base</label>
+        <input type="text" id="cfgBaseDir" class="input-text" placeholder="/caminho/para/pasta" />
+      </div>
+      <div class="form-group">
+        <label>Banco de Conversas (iOS: ChatStorage.sqlite / Android: msgstore.db)</label>
+        <input type="text" id="cfgChatDb" class="input-text" placeholder="/caminho/para/ChatStorage.sqlite ou msgstore.db" />
+      </div>
+      <div class="form-group">
+        <label>Banco de Contatos (iOS: Contacts.sqlite / Android: wa.db — opcional)</label>
+        <input type="text" id="cfgContactsDb" class="input-text" placeholder="/caminho/para/Contacts.sqlite ou wa.db" />
+      </div>
+      <div class="form-group">
+        <label>Pasta de Mídias (Media)</label>
+        <input type="text" id="cfgMediaDir" class="input-text" placeholder="/caminho/para/Media" />
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:6px;">
+        <button class="btn" onclick="closeConfigModal()">Cancelar</button>
+        <button class="btn btn-primary" onclick="applyConfig()">Recarregar Dados</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Info do Chat / Membros do Grupo -->
+  <div class="modal-backdrop" id="chatInfoModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 id="infoModalTitle">Detalhes da Conversa</h3>
+        <button class="btn" onclick="document.getElementById('chatInfoModal').classList.remove('open')">✕</button>
+      </div>
+      <div id="infoModalBody" style="max-height: 65vh; overflow-y: auto; font-size: 13px; line-height: 1.5;"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Propriedades e Localização da Foto / Mídia -->
+  <div class="modal-backdrop" id="mediaPropsModal" onclick="this.classList.remove('open')">
+    <div class="modal-box" style="max-width: 740px; max-height: 90vh; overflow-y: auto;" onclick="event.stopPropagation()">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); padding-bottom:10px;">
+        <h3 id="mediaPropsTitle">🔍 Propriedades e Localização da Mídia</h3>
+        <button class="btn" onclick="document.getElementById('mediaPropsModal').classList.remove('open')">✕</button>
+      </div>
+      <div id="mediaPropsBody" style="display:flex; flex-direction:column; gap:14px; font-size:13px; line-height:1.5;"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Lightbox de Imagem -->
+  <div class="modal-backdrop" id="lightboxModal" onclick="this.classList.remove('open')">
+    <div style="display:flex; flex-direction:column; align-items:center; gap:10px; max-width:92vw;" onclick="event.stopPropagation()">
+      <img id="lightboxImg" class="lightbox-img" src="" alt="Visualização" />
+      <div id="lightboxSha256" style="width:100%; max-width:680px;"></div>
+      <div style="display:flex; gap:10px;">
+        <button class="btn" id="lightboxPropsBtn" style="display:none;">🔍 Propriedades e Localização</button>
+        <a id="lightboxDownload" class="btn btn-primary" href="" download target="_blank">⬇ Baixar / Abrir Original</a>
+        <button class="btn" onclick="document.getElementById('lightboxModal').classList.remove('open')">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Cadeia de Custódia & Laudo Pericial -->
+  <div class="modal-backdrop" id="chainOfCustodyModal" onclick="this.classList.remove('open')">
+    <div class="modal-box" style="max-width: 860px; max-height: 92vh; overflow-y: auto;" onclick="event.stopPropagation()">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); padding-bottom:10px;">
+        <h3>🛡️ Cadeia de Custódia, Integridade dos Bancos e Laudo Pericial</h3>
+        <button class="btn" onclick="document.getElementById('chainOfCustodyModal').classList.remove('open')">✕</button>
+      </div>
+      <div id="chainOfCustodyBody" style="display:flex; flex-direction:column; gap:14px; font-size:13px; line-height:1.5;"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Inspecionar Registro Bruto SQLite (ZWAMESSAGE / ZWAMEDIAITEM) -->
+  <div class="modal-backdrop" id="rawSqliteModal" onclick="this.classList.remove('open')">
+    <div class="modal-box" style="max-width: 820px; max-height: 90vh; overflow-y: auto;" onclick="event.stopPropagation()">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); padding-bottom:10px;">
+        <h3 id="rawSqliteTitle">🔬 Auditoria de Registro Bruto SQLite</h3>
+        <button class="btn" onclick="document.getElementById('rawSqliteModal').classList.remove('open')">✕</button>
+      </div>
+      <div id="rawSqliteBody" style="display:flex; flex-direction:column; gap:14px; font-size:12.5px; line-height:1.5;"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Identificador Forense de Alterações, Exclusões e Anomalias -->
+  <div class="modal-backdrop" id="tamperDetectorModal" onclick="this.classList.remove('open')">
+    <div class="modal-box" style="max-width: 920px; max-height: 92vh; overflow-y: auto;" onclick="event.stopPropagation()">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); padding-bottom:10px;">
+        <h3>🚨 Identificador Forense de Alterações, Exclusões e Anomalias</h3>
+        <button class="btn" onclick="document.getElementById('tamperDetectorModal').classList.remove('open')">✕</button>
+      </div>
+      <div id="tamperDetectorBody" style="display:flex; flex-direction:column; gap:14px; font-size:12.5px; line-height:1.5;"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Laboratório Forense de Ciência de Dados & Inteligência Temporal -->
+  <div class="modal-backdrop" id="dataScienceModal" onclick="this.classList.remove('open')">
+    <div class="modal-box" style="max-width: 1120px; max-height: 93vh; overflow-y: auto;" onclick="event.stopPropagation()">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); padding-bottom:10px;">
+        <div>
+          <h3 style="color:#c4b5fd;">📊 Ciência de Dados & Inteligência Temporal Forense (Quando e Para Quem)</h3>
+          <div style="font-size:11.5px; color:var(--text-secondary);">Estatística descritiva, detecção de anomalias de volume (Z-Score), série temporal cronológica, Heatmap 7×24 e matriz de destinatários</div>
+        </div>
+        <button class="btn" onclick="document.getElementById('dataScienceModal').classList.remove('open')">✕</button>
+      </div>
+      <div id="dataScienceBody" style="display:flex; flex-direction:column; gap:14px; font-size:12.5px; line-height:1.5;"></div>
+    </div>
+  </div>
+
+  <script>
+    let currentTab = 'chats';
+    let currentSessionPk = null;
+    let currentChatOffset = 0;
+    let currentChatLimit = 200;
+    let currentChatTotal = 0;
+    let currentHighlightTerm = '';
+    let globalStatusData = null;
+    const mediaRegistry = {};
+    let mediaRegistrySeq = 1;
+    const messageRegistry = {};
+    let sidebarAbortController = null;
+    let sidebarDebounceTimer = null;
+
+    function debouncedRefreshSidebar(delay = 180) {
+      if (sidebarDebounceTimer) clearTimeout(sidebarDebounceTimer);
+      sidebarDebounceTimer = setTimeout(() => {
+        refreshSidebarList();
+      }, delay);
+    }
+
+    function normalizeTextClient(str) {
+      if (!str) return '';
+      return String(str).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    }
+
+    function registerMediaItem(item) {
+      const detKey = item && item.pk
+        ? 'msg_' + item.pk
+        : (item && item.media && item.media.disk_rel_path ? 'disk_' + item.media.disk_rel_path : 'm_' + (mediaRegistrySeq++));
+      mediaRegistry[detKey] = item;
+      return detKey;
+    }
+
+    function registerMessageItem(m) {
+      if (m && m.pk) {
+        messageRegistry[m.pk] = m;
+      }
+    }
+
+    // Evidências marcadas pelo perito (persistidas no localStorage)
+    let bookmarkedEvidence = {};
+    try {
+      const saved = localStorage.getItem('wa_forensic_bookmarks_v1');
+      if (saved) bookmarkedEvidence = JSON.parse(saved) || {};
+    } catch (e) {
+      bookmarkedEvidence = {};
+    }
+
+    function saveBookmarks() {
+      try {
+        localStorage.setItem('wa_forensic_bookmarks_v1', JSON.stringify(bookmarkedEvidence));
+      } catch (e) {}
+      const badge = document.getElementById('evidenceCountBadge');
+      if (badge) badge.textContent = Object.keys(bookmarkedEvidence).length;
+    }
+
+    function getEvidenceKey(item) {
+      if (item && item.pk) return 'msg_' + item.pk;
+      if (item && item.media && item.media.filename) return 'file_' + item.media.filename;
+      return null;
+    }
+
+    function isBookmarked(item) {
+      const k = getEvidenceKey(item);
+      return Boolean(k && bookmarkedEvidence[k]);
+    }
+
+    function toggleBookmarkByPk(pk) {
+      const item = messageRegistry[pk];
+      if (!item) return;
+      toggleBookmarkItem(item);
+    }
+
+    function toggleBookmarkByRegId(regId) {
+      const item = mediaRegistry[regId];
+      if (!item) return;
+      toggleBookmarkItem(item);
+    }
+
+    function toggleBookmarkItem(item) {
+      const key = getEvidenceKey(item);
+      if (!key) return;
+      if (bookmarkedEvidence[key]) {
+        if (confirm('Remover este item da lista de Evidências do Laudo Pericial?')) {
+          delete bookmarkedEvidence[key];
+          saveBookmarks();
+          if (currentTab === 'cpf') renderSidebarControls();
+          if (currentTab === 'cpf' && state.cpf.category === 'bookmarks') refreshSidebarList();
+          if (item.pk) {
+            const btn = document.getElementById(`bm-btn-${item.pk}`);
+            if (btn) {
+              btn.innerHTML = '⭐ Evidência';
+              btn.style.color = '';
+              btn.style.borderColor = '';
+            }
+          }
+        }
+        return;
+      }
+      const note = prompt('Nota do Perito para esta evidência (opcional):', '') || '';
+      const med = item.media || {};
+      bookmarkedEvidence[key] = {
+        key: key,
+        bookmarked_at: new Date().toLocaleString('pt-BR'),
+        note: note.trim(),
+        pk: item.pk || null,
+        session_pk: item.session_pk || null,
+        session_name: item.session_name || '',
+        sender_name: item.sender_name || '',
+        from_jid: item.from_jid || '',
+        to_jid: item.to_jid || '',
+        is_from_me: Boolean(item.is_from_me),
+        date_formatted: (item.date && item.date.formatted) || '',
+        date_raw: (item.date && item.date.raw) || null,
+        stanza_id: item.stanza_id || '',
+        text: item.text || '',
+        media_filename: med.filename || '',
+        media_type: med.media_type || '',
+        media_sha256: med.sha256 || '',
+        media_md5: (med.properties && med.properties.md5) || '',
+        media_gps: (med.gps && med.gps.has_gps) ? `${med.gps.latitude}, ${med.gps.longitude}` : ''
+      };
+      saveBookmarks();
+      if (currentTab === 'cpf') renderSidebarControls();
+      if (currentTab === 'cpf' && state.cpf.category === 'bookmarks') refreshSidebarList();
+      if (item.pk) {
+        const btn = document.getElementById(`bm-btn-${item.pk}`);
+        if (btn) {
+          btn.innerHTML = '⭐ Evidência Marcada';
+          btn.style.color = '#fbbf24';
+          btn.style.borderColor = '#f59e0b';
+        }
+      }
+    }
+
+    // Estado dos filtros
+    const state = {
+      chats: { q: '', onlyMedia: false, onlyGroups: false },
+      search: { q: '', sessionPk: '' },
+      cpf: { category: 'cpf', mode: 'smart', q: '' },
+      links: { q: '' },
+      media: { type: 'all', availability: 'on_disk', q: '', sessionPk: '' },
+      rankings: { scope: 'senders', sortBy: 'total_messages', includeOwner: true, sessionPk: '', q: '' },
+      contacts: { q: '' }
+    };
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderSha256Box(sha256, label = 'SHA-256') {
+      if (!sha256) {
+        return `<div class="sha256-box"><span class="sha256-label">${escapeHtml(label)}:</span><span class="sha256-val" style="color:var(--text-secondary);">Indisponível (arquivo ausente no disco)</span></div>`;
+      }
+      const safeHash = escapeHtml(sha256);
+      return `
+        <div class="sha256-box" onclick="event.stopPropagation()">
+          <div><span class="sha256-label">${escapeHtml(label)}:</span><span class="sha256-val">${safeHash}</span></div>
+          <button type="button" class="sha256-copy-btn" onclick="copySha256('${safeHash}', this)">📋 Copiar</button>
+        </div>
+      `;
+    }
+
+    function renderPhotoQuickProps(med) {
+      const p = (med && med.properties) || {};
+      const pills = [];
+      if (p.image_format) pills.push(`<span class="badge">${escapeHtml(p.image_format)}</span>`);
+      if (p.dimensions) pills.push(`<span class="badge">📐 ${escapeHtml(p.dimensions)}</span>`);
+      if (p.megapixels) pills.push(`<span class="badge">${escapeHtml(p.megapixels)}</span>`);
+      if (p.color_mode) pills.push(`<span class="badge">${escapeHtml(p.color_mode)}</span>`);
+      if (p.size_human) pills.push(`<span class="badge">💾 ${escapeHtml(p.size_human.split(' (')[0])}</span>`);
+      if (p.gps && p.gps.has_gps) {
+        pills.push(`<span class="badge badge-media">📍 GPS: ${p.gps.latitude.toFixed(5)}, ${p.gps.longitude.toFixed(5)}</span>`);
+      }
+      if (!pills.length) return '';
+      return `<div class="item-badges" style="margin-top:4px;">${pills.join('')}</div>`;
+    }
+
+    function openMediaPropertiesModal(regId) {
+      const item = mediaRegistry[regId];
+      if (!item || !item.media) return;
+      const med = item.media;
+      const p = med.properties || {};
+      const gps = p.gps || med.gps;
+      const exif = p.exif || {};
+      const exifKeys = Object.keys(exif);
+
+      document.getElementById('mediaPropsTitle').textContent = `🔍 Propriedades e Localização: ${p.filename || med.filename || 'Mídia'}`;
+
+      let previewHtml = '';
+      if (med.on_disk && med.media_type === 'image' && med.url) {
+        previewHtml = `
+          <div style="display:flex; gap:14px; align-items:center; background:#182229; padding:10px; border-radius:8px; border:1px solid var(--border);">
+            <img src="${med.url}" style="width:96px; height:96px; object-fit:cover; border-radius:6px; cursor:zoom-in;" onclick="openLightbox('${med.url}', '${escapeHtml(med.sha256 || '')}', '${regId}')" />
+            <div style="flex:1; min-width:0;">
+              <div style="font-weight:700; font-size:14px; color:var(--text-primary);">${escapeHtml(p.filename || med.filename)}</div>
+              <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">
+                Conversa: <strong>${escapeHtml(item.session_name || '-')}</strong> • Remetente: <strong>${escapeHtml(item.sender_name || '-')}</strong>
+              </div>
+              <div style="font-size:12px; color:var(--text-secondary);">Data da Mensagem: <strong>${escapeHtml((item.date && item.date.formatted) || '-')}</strong></div>
+              ${med.title ? `<div style="font-size:12px; color:#38bdf8; margin-top:3px;">Legenda: "${escapeHtml(med.title)}"</div>` : ''}
+            </div>
+          </div>
+        `;
+      }
+
+      let gpsSectionHtml = '';
+      if (gps && gps.has_gps) {
+        gpsSectionHtml = `
+          <div style="background:#182229; padding:12px; border-radius:8px; border:1px solid var(--border);">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <h4 style="color:#34d399;">📍 Localização Geográfica (GPS Encontrado)</h4>
+              <a href="${escapeHtml(gps.maps_url)}" target="_blank" rel="noopener" class="btn btn-primary" style="text-decoration:none; padding:4px 10px; font-size:12px;">🗺️ Abrir no Google Maps</a>
+            </div>
+            <p><strong>Coordenadas:</strong> <code>${gps.latitude}, ${gps.longitude}</code></p>
+            <p><strong>Origem da Coordenada:</strong> ${escapeHtml(gps.source || 'Banco de Dados')}</p>
+            <iframe
+              src="${escapeHtml(gps.osm_embed_url)}"
+              style="width:100%; height:220px; border:1px solid var(--border); border-radius:6px; margin-top:8px;"
+              loading="lazy"
+            ></iframe>
+          </div>
+        `;
+      } else {
+        gpsSectionHtml = `
+          <div style="background:#182229; padding:12px; border-radius:8px; border:1px solid var(--border);">
+            <h4 style="color:var(--warning); margin-bottom:4px;">📍 Localização Geográfica (GPS)</h4>
+            <p style="font-size:12.5px; color:var(--text-secondary);">
+              Esta foto/mídia não possui coordenadas GPS no cabeçalho EXIF nem no registro da mensagem no banco.
+              <em>(Nota técnica: o WhatsApp remove metadados EXIF de GPS por padrão ao comprimir imagens enviadas como foto).</em>
+            </p>
+          </div>
+        `;
+      }
+
+      const fileLocSectionHtml = `
+        <div style="background:#182229; padding:12px; border-radius:8px; border:1px solid var(--border);">
+          <h4 style="color:#38bdf8; margin-bottom:8px;">📁 Localização do Arquivo (Caminhos no Disco e no Banco)</h4>
+          <p><strong>Status no Disco:</strong> ${med.on_disk ? '<span style="color:#34d399;">✅ Arquivo físico encontrado na pasta Media</span>' : '<span style="color:#f87171;">❌ Ausente na pasta Media (apenas registro no SQLite)</span>'}</p>
+          ${p.abs_path ? renderSha256Box(p.abs_path, 'Caminho no Disco') : ''}
+          ${p.disk_rel_path ? `<p style="margin-top:6px;"><strong>Caminho Relativo (Media):</strong> <code>${escapeHtml(p.disk_rel_path)}</code></p>` : ''}
+          ${p.db_local_path ? `<p style="margin-top:4px;"><strong>Caminho Original no iOS (ZMEDIALOCALPATH):</strong> <code>${escapeHtml(p.db_local_path)}</code></p>` : ''}
+          ${p.media_url ? `<p style="margin-top:4px; word-break:break-all;"><strong>URL WhatsApp (ZMEDIAURL):</strong> <code>${escapeHtml(p.media_url)}</code></p>` : ''}
+          ${p.media_url_date ? `<p style="margin-top:4px;"><strong>Data da URL (ZMEDIAURLDATE):</strong> ${escapeHtml(p.media_url_date)}</p>` : ''}
+        </div>
+      `;
+
+      const techPropsHtml = `
+        <div style="background:#182229; padding:12px; border-radius:8px; border:1px solid var(--border);">
+          <h4 style="color:#38bdf8; margin-bottom:8px;">🖼️ Propriedades Técnicas da Foto / Arquivo</h4>
+          <div style="display:grid; grid-template-columns: repeat(2, 1fr); gap:6px 16px;">
+            <div><strong>Nome do Arquivo:</strong> ${escapeHtml(p.filename || med.filename || '-')}</div>
+            <div><strong>Tipo de Mídia:</strong> ${escapeHtml(p.media_type || med.media_type || '-')}</div>
+            <div><strong>Formato Real (Header):</strong> ${escapeHtml(p.image_format || (p.filename ? p.filename.split('.').pop().toUpperCase() : '-'))}</div>
+            <div><strong>Dimensões (Resolução):</strong> ${escapeHtml(p.dimensions || p.db_dimensions || '-')}</div>
+            <div><strong>Megapixels:</strong> ${escapeHtml(p.megapixels || '-')}</div>
+            <div><strong>Proporção (Aspect Ratio):</strong> ${escapeHtml(p.aspect_ratio || '-')}</div>
+            <div><strong>Modo de Cor:</strong> ${escapeHtml(p.color_mode || '-')}</div>
+            <div><strong>Densidade (DPI):</strong> ${escapeHtml(p.dpi || '-')}</div>
+            <div><strong>Tamanho do Arquivo:</strong> ${escapeHtml(p.size_human || '-')}</div>
+            <div><strong>Modificado no Disco:</strong> ${escapeHtml(p.modified_at || '-')}</div>
+            ${med.duration ? `<div><strong>Duração:</strong> ${escapeHtml(med.duration)} s</div>` : ''}
+            ${p.image_format ? `<div><strong>Codificação Progressiva:</strong> ${p.is_progressive ? 'Sim' : 'Não'}</div>` : ''}
+          </div>
+        </div>
+      `;
+
+      const exifSectionHtml = `
+        <div style="background:#182229; padding:12px; border-radius:8px; border:1px solid var(--border);">
+          <h4 style="color:#38bdf8; margin-bottom:8px;">📷 Metadados EXIF Embutidos (${exifKeys.length} tags)</h4>
+          ${exifKeys.length ? `
+            <div style="display:grid; grid-template-columns: repeat(2, 1fr); gap:5px 14px; font-size:12px;">
+              ${exifKeys.map(k => `<div><strong>${escapeHtml(k)}:</strong> <code>${escapeHtml(exif[k])}</code></div>`).join('')}
+            </div>
+          ` : `<p style="font-size:12px; color:var(--text-secondary);">Nenhuma tag EXIF adicional encontrada no cabeçalho deste arquivo.</p>`}
+        </div>
+      `;
+
+      const hashesSectionHtml = `
+        <div style="background:#182229; padding:12px; border-radius:8px; border:1px solid var(--border);">
+          <h4 style="color:#38bdf8; margin-bottom:6px;">🔐 Hashes Criptográficos de Integridade</h4>
+          ${renderSha256Box(p.sha256 || med.sha256, 'SHA-256')}
+          ${p.md5 ? renderSha256Box(p.md5, 'MD5') : ''}
+        </div>
+      `;
+
+      document.getElementById('mediaPropsBody').innerHTML =
+        previewHtml + gpsSectionHtml + fileLocSectionHtml + techPropsHtml + exifSectionHtml + hashesSectionHtml;
+      document.getElementById('mediaPropsModal').classList.add('open');
+    }
+
+    function copySha256(hash, btnEl) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(hash);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = hash;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      const orig = btnEl.textContent;
+      btnEl.textContent = '✅ Copiado!';
+      setTimeout(() => { btnEl.textContent = orig; }, 1400);
+    }
+
+    function buildAccentInsensitiveRegex(term) {
+      const clean = normalizeTextClient(term.trim());
+      if (!clean) return null;
+      const charMap = {
+        a: '[aáàâãä]',
+        e: '[eéèêë]',
+        i: '[iíìîï]',
+        o: '[oóòôõö]',
+        u: '[uúùûü]',
+        c: '[cç]',
+        n: '[nñ]'
+      };
+      const pattern = clean
+        .split('')
+        .map(ch => charMap[ch] || ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+        .join('');
+      return new RegExp(`(${pattern})`, 'gi');
+    }
+
+    function highlightText(text, term) {
+      let safe = escapeHtml(text);
+      const hlRe = (term && term.trim().length > 1) ? buildAccentInsensitiveRegex(term) : null;
+
+      // Tokeniza URLs antes de aplicar highlight para nunca quebrar atributos href="..."
+      const urlTokens = [];
+      safe = safe.replace(
+        /((?:https?:\/\/|www\.)[^\s<>"'()]+)/gi,
+        (match) => {
+          const href = match.toLowerCase().startsWith('http') ? match : 'http://' + match;
+          const displayHtml = hlRe ? match.replace(hlRe, '<mark class="hl">$1</mark>') : match;
+          const token = `\x00URL${urlTokens.length}\x00`;
+          urlTokens.push(`<a href="${href}" target="_blank" rel="noopener">${displayHtml}</a>`);
+          return token;
+        }
+      );
+
+      if (hlRe) {
+        safe = safe.replace(hlRe, '<mark class="hl">$1</mark>');
+      }
+
+      for (let i = 0; i < urlTokens.length; i++) {
+        safe = safe.replace(`\x00URL${i}\x00`, urlTokens[i]);
+      }
+      return safe;
+    }
+
+    async function loadStatus() {
+      const res = await fetch('/api/status');
+      const data = await res.json();
+      globalStatusData = data;
+      const s = data.stats;
+      const f = data.forensic || {};
+      const chatInt = f.chat_db_integrity || {};
+      const shortSha = chatInt.sha256 ? chatInt.sha256.slice(0, 12) + '…' : 'N/A';
+      const isAndroid = (data.platform || '').startsWith('android');
+      const platIcon = isAndroid ? '🤖 Android (msgstore.db)' : '🍎 iOS (ChatStorage)';
+
+      document.getElementById('statusPills').innerHTML = `
+        <span class="pill" style="border-color:#00a884; color:#6ee7b7;" title="Conexão SQLite URI com mode=ro: nenhuma alteração é feita nos arquivos da evidência">🔒 <strong>READ-ONLY (mode=ro)</strong></span>
+        <span class="pill" style="border-color:rgba(56,189,248,0.4); color:#7dd3fc;"><strong>${platIcon}</strong></span>
+        <span class="pill" title="SHA-256 do banco: ${escapeHtml(chatInt.sha256 || '')}" style="cursor:pointer;" onclick="openChainOfCustodyModal()">🗄️ <strong>${escapeHtml(data.chat_db.split('/').pop())}</strong> (SHA256: <code>${escapeHtml(shortSha)}</code>)</span>
+        <span class="pill">💬 <strong>${s.total_chats}</strong> chats</span>
+        <span class="pill">✉️ <strong>${s.total_messages.toLocaleString('pt-BR')}</strong> msgs</span>
+        <span class="pill">🎵 <strong>${s.disk_audio_count}</strong> áudios</span>
+        <span class="pill">🖼️ <strong>${s.disk_image_count}</strong> fotos</span>
+      `;
+      document.getElementById('cfgBaseDir').value = data.base_dir || '';
+      document.getElementById('cfgChatDb').value = data.chat_db || '';
+      document.getElementById('cfgContactsDb').value = data.contacts_db || '';
+      document.getElementById('cfgMediaDir').value = data.media_dir || '';
+      saveBookmarks();
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === tab);
+      });
+      renderSidebarControls();
+      refreshSidebarList();
+    }
+
+    function renderSidebarControls() {
+      const box = document.getElementById('sidebarControls');
+      if (currentTab === 'chats') {
+        box.innerHTML = `
+          <div class="search-row">
+            <input type="text" class="input-text" id="chatFilterInput" placeholder="Filtrar conversa por nome, número ou texto... (Ctrl+K)" value="${escapeHtml(state.chats.q)}" oninput="state.chats.q=this.value; debouncedRefreshSidebar(150)" />
+          </div>
+          <div class="filter-chips">
+            <span class="chip ${state.chats.onlyMedia ? 'active' : ''}" onclick="state.chats.onlyMedia=!state.chats.onlyMedia; renderSidebarControls(); refreshSidebarList()">🎵🖼️ Com Mídia no Disco</span>
+            <span class="chip ${state.chats.onlyGroups ? 'active' : ''}" onclick="state.chats.onlyGroups=!state.chats.onlyGroups; renderSidebarControls(); refreshSidebarList()">👥 Apenas Grupos</span>
+          </div>
+          <div class="sidebar-count" id="sidebarCount"></div>
+        `;
+      } else if (currentTab === 'search') {
+        box.innerHTML = `
+          <div class="search-row">
+            <input type="text" class="input-text" id="msgSearchInput" placeholder="Digite palavra ou frase (com ou sem acento)..." value="${escapeHtml(state.search.q)}" oninput="state.search.q=this.value; debouncedRefreshSidebar(220)" onkeydown="if(event.key==='Enter'){state.search.q=this.value; refreshSidebarList();}" />
+            <button class="btn btn-primary" onclick="state.search.q=document.getElementById('msgSearchInput').value; refreshSidebarList()">Buscar</button>
+          </div>
+          <div class="filter-chips">
+            ${state.search.sessionPk ? `<span class="chip active" onclick="state.search.sessionPk=''; renderSidebarControls(); refreshSidebarList()">✕ Limpar filtro do chat #${state.search.sessionPk}</span>` : ''}
+          </div>
+          <div class="sidebar-count" id="sidebarCount"></div>
+        `;
+      } else if (currentTab === 'cpf') {
+        const cat = state.cpf.category || 'cpf';
+        box.innerHTML = `
+          <div class="filter-chips">
+            <span class="chip ${cat === 'cpf' ? 'active' : ''}" onclick="state.cpf.category='cpf'; renderSidebarControls(); refreshSidebarList()">🪪 CPFs</span>
+            <span class="chip ${cat === 'docs' ? 'active' : ''}" onclick="state.cpf.category='docs'; renderSidebarControls(); refreshSidebarList()">📄 RG/CNH/CNPJ</span>
+            <span class="chip ${cat === 'financial' ? 'active' : ''}" onclick="state.cpf.category='financial'; renderSidebarControls(); refreshSidebarList()">💰 Bancos/R$/Pix</span>
+            <span class="chip ${cat === 'emails' ? 'active' : ''}" onclick="state.cpf.category='emails'; renderSidebarControls(); refreshSidebarList()">📧 E-mails</span>
+            <span class="chip ${cat === 'bookmarks' ? 'active' : ''}" onclick="state.cpf.category='bookmarks'; renderSidebarControls(); refreshSidebarList()">⭐ Evidências (${Object.keys(bookmarkedEvidence).length})</span>
+          </div>
+          ${cat === 'cpf' ? `
+            <div class="search-row">
+              <select class="select-box" onchange="state.cpf.mode=this.value; refreshSidebarList()">
+                <option value="smart" ${state.cpf.mode === 'smart' ? 'selected' : ''}>Modo Inteligente (CPFs válidos + menções a CPF)</option>
+                <option value="strict" ${state.cpf.mode === 'strict' ? 'selected' : ''}>Apenas CPFs com Dígito Verificador Válido</option>
+                <option value="all_11" ${state.cpf.mode === 'all_11' ? 'selected' : ''}>Amplo (Qualquer 11 dígitos ou palavra CPF)</option>
+              </select>
+            </div>
+          ` : ''}
+          <div class="search-row">
+            <input type="text" class="input-text" placeholder="Filtrar achados periciais..." value="${escapeHtml(state.cpf.q)}" oninput="state.cpf.q=this.value; debouncedRefreshSidebar(150)" />
+          </div>
+          <div class="sidebar-count" id="sidebarCount"></div>
+        `;
+      } else if (currentTab === 'links') {
+        box.innerHTML = `
+          <div class="search-row">
+            <input type="text" class="input-text" placeholder="Filtrar links por domínio, URL, contato..." value="${escapeHtml(state.links.q)}" oninput="state.links.q=this.value; debouncedRefreshSidebar(150)" />
+          </div>
+          <div class="sidebar-count" id="sidebarCount"></div>
+        `;
+      } else if (currentTab === 'media') {
+        box.innerHTML = `
+          <div class="search-row">
+            <input type="text" class="input-text" placeholder="Buscar mídia por nome, hash SHA-256, contato..." value="${escapeHtml(state.media.q)}" oninput="state.media.q=this.value; debouncedRefreshSidebar(150)" />
+          </div>
+          <div class="filter-chips">
+            <span class="chip ${state.media.type === 'all' ? 'active' : ''}" onclick="state.media.type='all'; renderSidebarControls(); refreshSidebarList()">Todas</span>
+            <span class="chip ${state.media.type === 'image' ? 'active' : ''}" onclick="state.media.type='image'; renderSidebarControls(); refreshSidebarList()">🖼️ Fotos</span>
+            <span class="chip ${state.media.type === 'audio' ? 'active' : ''}" onclick="state.media.type='audio'; renderSidebarControls(); refreshSidebarList()">🎵 Áudios</span>
+            <span class="chip ${state.media.type === 'video' ? 'active' : ''}" onclick="state.media.type='video'; renderSidebarControls(); refreshSidebarList()">🎬 Vídeos</span>
+            <span class="chip ${state.media.type === 'location' ? 'active' : ''}" onclick="state.media.type='location'; renderSidebarControls(); refreshSidebarList()">📍 GPS</span>
+          </div>
+          <div class="filter-chips">
+            <span class="chip ${state.media.availability === 'on_disk' ? 'active' : ''}" onclick="state.media.availability='on_disk'; renderSidebarControls(); refreshSidebarList()">✅ Presentes na pasta Media</span>
+            <span class="chip ${state.media.availability === 'all_db' ? 'active' : ''}" onclick="state.media.availability='all_db'; renderSidebarControls(); refreshSidebarList()">🗄️ Todos no Banco</span>
+            ${state.media.sessionPk ? `<span class="chip active" onclick="state.media.sessionPk=''; renderSidebarControls(); refreshSidebarList()">✕ Limpar filtro do chat</span>` : ''}
+          </div>
+          <div class="sidebar-count" id="sidebarCount"></div>
+        `;
+      } else if (currentTab === 'rankings') {
+        const rk = state.rankings;
+        box.innerHTML = `
+          <div class="filter-chips">
+            <span class="chip ${rk.scope === 'senders' ? 'active' : ''}" onclick="state.rankings.scope='senders'; renderSidebarControls(); refreshSidebarList()">👤 Por Remetente (Quem enviou)</span>
+            <span class="chip ${rk.scope === 'chats' ? 'active' : ''}" onclick="state.rankings.scope='chats'; renderSidebarControls(); refreshSidebarList()">💬 Por Conversa / Grupo</span>
+            ${rk.scope === 'senders' ? `<span class="chip ${rk.includeOwner ? 'active' : ''}" onclick="state.rankings.includeOwner=!state.rankings.includeOwner; renderSidebarControls(); refreshSidebarList()">👤 Incluir "Você" (Titular)</span>` : ''}
+            ${rk.sessionPk ? `<span class="chip active" onclick="state.rankings.sessionPk=''; renderSidebarControls(); refreshSidebarList()">✕ Limpar filtro do chat #${rk.sessionPk}</span>` : ''}
+          </div>
+          <div style="font-size:11px; color:var(--text-secondary); font-weight:600; margin-top:2px;">Rankear por (Geral ou Sub-área de Tipo de Mídia):</div>
+          <div class="filter-chips">
+            <span class="chip ${rk.sortBy === 'total_messages' ? 'active' : ''}" onclick="state.rankings.sortBy='total_messages'; renderSidebarControls(); refreshSidebarList()">✉️ Mais Mensagens</span>
+            <span class="chip ${rk.sortBy === 'media_total' ? 'active' : ''}" onclick="state.rankings.sortBy='media_total'; renderSidebarControls(); refreshSidebarList()">📎 Mais Mídias (Total)</span>
+            <span class="chip ${rk.sortBy === 'media_on_disk' ? 'active' : ''}" onclick="state.rankings.sortBy='media_on_disk'; renderSidebarControls(); refreshSidebarList()">💾 Mídias no Disco</span>
+            <span class="chip ${rk.sortBy === 'image' ? 'active' : ''}" onclick="state.rankings.sortBy='image'; renderSidebarControls(); refreshSidebarList()">🖼️ Fotos</span>
+            <span class="chip ${rk.sortBy === 'audio' ? 'active' : ''}" onclick="state.rankings.sortBy='audio'; renderSidebarControls(); refreshSidebarList()">🎵 Áudios</span>
+            <span class="chip ${rk.sortBy === 'video' ? 'active' : ''}" onclick="state.rankings.sortBy='video'; renderSidebarControls(); refreshSidebarList()">🎬 Vídeos</span>
+            <span class="chip ${rk.sortBy === 'location' ? 'active' : ''}" onclick="state.rankings.sortBy='location'; renderSidebarControls(); refreshSidebarList()">📍 GPS</span>
+            <span class="chip ${rk.sortBy === 'vcard' ? 'active' : ''}" onclick="state.rankings.sortBy='vcard'; renderSidebarControls(); refreshSidebarList()">👤 Contatos (vCard)</span>
+          </div>
+          <div class="search-row">
+            <input type="text" class="input-text" placeholder="Filtrar nome ou número no ranking..." value="${escapeHtml(rk.q)}" oninput="state.rankings.q=this.value; debouncedRefreshSidebar(120)" />
+          </div>
+          <div class="sidebar-count" id="sidebarCount"></div>
+        `;
+      } else if (currentTab === 'contacts') {
+        box.innerHTML = `
+          <div class="search-row">
+            <input type="text" class="input-text" placeholder="Pesquisar contato por nome, telefone ou status..." value="${escapeHtml(state.contacts.q)}" oninput="state.contacts.q=this.value; debouncedRefreshSidebar(150)" />
+          </div>
+          <div class="sidebar-count" id="sidebarCount"></div>
+        `;
+      }
+    }
+
+    async function refreshSidebarList() {
+      if (sidebarAbortController) {
+        sidebarAbortController.abort();
+      }
+      sidebarAbortController = new AbortController();
+      const signal = sidebarAbortController.signal;
+
+      const listEl = document.getElementById('sidebarList');
+      const countEl = document.getElementById('sidebarCount');
+
+      try {
+        if (currentTab === 'chats') {
+          const params = new URLSearchParams({
+            q: state.chats.q,
+            only_with_media: state.chats.onlyMedia,
+            only_groups: state.chats.onlyGroups
+          });
+          const res = await fetch(`/api/chats?${params}`, { signal });
+          const data = await res.json();
+          if (countEl) countEl.textContent = `${data.total} conversas encontradas`;
+
+          listEl.innerHTML = data.chats.map(c => `
+            <div class="list-item ${c.pk === currentSessionPk ? 'active' : ''}" onclick="openChat(${c.pk})">
+              <div class="item-top">
+                <div class="item-title">${escapeHtml(c.name)}</div>
+                <div class="item-date">${escapeHtml(c.last_message_date.date_only)}</div>
+              </div>
+              <div class="item-sub">${escapeHtml(c.last_message_text || '(Sem texto recente)')}</div>
+              <div class="item-badges">
+                <span class="badge">${c.message_count} msgs</span>
+                ${c.is_group ? '<span class="badge badge-group">Grupo</span>' : ''}
+                ${c.media_disk_count > 0 ? `<span class="badge badge-media">📎 ${c.media_disk_count} mídias no disco</span>` : ''}
+              </div>
+            </div>
+          `).join('');
+        }
+
+        else if (currentTab === 'search') {
+          if (!state.search.q.trim()) {
+            const totalMsgs = (globalStatusData && globalStatusData.stats && globalStatusData.stats.total_messages)
+              ? globalStatusData.stats.total_messages.toLocaleString('pt-BR')
+              : 'todas as';
+            if (countEl) countEl.textContent = 'Digite um termo para pesquisar (com ou sem acentos)';
+            listEl.innerHTML = `<div style="padding:20px; color:var(--text-secondary); font-size:13px;">Pesquise qualquer palavra, nome, endereço ou número em <strong>${totalMsgs} mensagens</strong> (busca inteligente insensível a acentos e maiúsculas/minúsculas).</div>`;
+            return;
+          }
+          const params = new URLSearchParams({ q: state.search.q });
+          if (state.search.sessionPk) params.set('session_pk', state.search.sessionPk);
+          const res = await fetch(`/api/search/messages?${params}`, { signal });
+          const data = await res.json();
+          if (countEl) countEl.textContent = `${data.total} mensagens encontradas`;
+
+          listEl.innerHTML = data.results.map(m => `
+            <div class="list-item" onclick="openChatAtMessage(${m.session_pk}, ${m.pk}, ${JSON.stringify(state.search.q).replace(/"/g, '&quot;')})">
+              <div class="item-top">
+                <div class="item-title">${escapeHtml(m.session_name)}</div>
+                <div class="item-date">${escapeHtml(m.date.formatted)}</div>
+              </div>
+              <div style="font-size:11.5px; color:#38bdf8;">${escapeHtml(m.sender_name)}</div>
+              <div class="item-sub">${highlightText(m.text, state.search.q)}</div>
+            </div>
+          `).join('');
+        }
+
+        else if (currentTab === 'cpf') {
+          const cat = state.cpf.category || 'cpf';
+          if (cat === 'bookmarks') {
+            let bms = Object.values(bookmarkedEvidence);
+            if (state.cpf.q.trim()) {
+              const qNorm = normalizeTextClient(state.cpf.q.trim());
+              bms = bms.filter(b => normalizeTextClient(`${b.session_name} ${b.sender_name} ${b.text} ${b.note} ${b.media_filename} ${b.media_sha256}`).includes(qNorm));
+            }
+            if (countEl) countEl.textContent = `${bms.length} evidências marcadas pelo perito`;
+            if (!bms.length) {
+              listEl.innerHTML = `<div style="padding:20px; color:var(--text-secondary); font-size:13px;">Nenhuma evidência marcada ainda. Clique em <strong>⭐ Marcar Evidência</strong> em qualquer mensagem ou mídia para incluí-la no Laudo Pericial.</div>`;
+              return;
+            }
+            listEl.innerHTML = bms.map(b => `
+              <div class="list-item" onclick="${b.session_pk && b.pk ? `openChatAtMessage(${b.session_pk}, ${b.pk}, '')` : ''}">
+                <div class="item-top">
+                  <div class="item-title">⭐ ${escapeHtml(b.session_name || b.media_filename || 'Evidência')}</div>
+                  <div class="item-date">${escapeHtml(b.date_formatted)}</div>
+                </div>
+                <div style="font-size:11.5px; color:#38bdf8;">Remetente: ${escapeHtml(b.sender_name)} ${b.pk ? `• PK #${b.pk}` : ''}</div>
+                ${b.note ? `<div style="font-size:12px; color:#fbbf24; background:rgba(245,158,11,0.12); padding:4px 7px; border-radius:4px; margin:3px 0;">📝 Nota Pericial: ${escapeHtml(b.note)}</div>` : ''}
+                <div class="item-sub" style="-webkit-line-clamp: 3;">${escapeHtml(b.text || b.media_filename || '')}</div>
+                ${b.media_sha256 ? renderSha256Box(b.media_sha256) : ''}
+                <div class="item-badges">
+                  ${b.pk ? `<button class="btn" style="padding:2px 7px; font-size:10.5px;" onclick="event.stopPropagation(); openRawSqliteModal(${b.pk})">🔬 SQLite Bruto</button>` : ''}
+                  <button class="btn" style="padding:2px 7px; font-size:10.5px; color:#fca5a5;" onclick="event.stopPropagation(); delete bookmarkedEvidence['${escapeHtml(b.key)}']; saveBookmarks(); renderSidebarControls(); refreshSidebarList();">🗑️ Remover</button>
+                </div>
+              </div>
+            `).join('');
+            return;
+          }
+
+          if (cat === 'cpf') {
+            const params = new URLSearchParams({ mode: state.cpf.mode, q: state.cpf.q });
+            const res = await fetch(`/api/search/cpf?${params}`, { signal });
+            const data = await res.json();
+            if (countEl) countEl.textContent = `${data.total} ocorrências de CPF encontradas`;
+
+            listEl.innerHTML = data.results.map(m => {
+              registerMessageItem(m);
+              return `
+                <div class="list-item" onclick="openChatAtMessage(${m.session_pk}, ${m.pk}, 'cpf')">
+                  <div class="item-top">
+                    <div class="item-title">${escapeHtml(m.session_name)}</div>
+                    <div class="item-date">${escapeHtml(m.date.formatted)}</div>
+                  </div>
+                  <div style="font-size:11.5px; color:#38bdf8;">Remetente: ${escapeHtml(m.sender_name)} • PK #${m.pk}</div>
+                  <div class="item-sub" style="-webkit-line-clamp: 4;">${escapeHtml(m.text)}</div>
+                  <div class="item-badges">
+                    ${(m.cpf_matches || []).map(cpf => `<span class="badge badge-cpf">🪪 CPF: ${escapeHtml(cpf)}</span>`).join('')}
+                    <span class="badge">${escapeHtml(m.match_reason)}</span>
+                    <button class="btn" style="padding:1px 7px; font-size:10.5px;" onclick="event.stopPropagation(); openRawSqliteModal(${m.pk})">🔬 SQLite</button>
+                    <button class="btn" style="padding:1px 7px; font-size:10.5px;" onclick="event.stopPropagation(); toggleBookmarkByPk(${m.pk})">⭐ Evidência</button>
+                  </div>
+                </div>
+              `;
+            }).join('');
+          } else {
+            const params = new URLSearchParams({ category: cat, q: state.cpf.q });
+            const res = await fetch(`/api/search/forensic?${params}`, { signal });
+            const data = await res.json();
+            if (countEl) countEl.textContent = `${data.total} registros periciais encontrados`;
+
+            listEl.innerHTML = data.results.map(m => {
+              registerMessageItem(m);
+              return `
+                <div class="list-item" onclick="openChatAtMessage(${m.session_pk}, ${m.pk}, '')">
+                  <div class="item-top">
+                    <div class="item-title">${escapeHtml(m.session_name)}</div>
+                    <div class="item-date">${escapeHtml(m.date.formatted)}</div>
+                  </div>
+                  <div style="font-size:11.5px; color:#38bdf8;">Remetente: ${escapeHtml(m.sender_name)} • PK #${m.pk}</div>
+                  <div class="item-sub" style="-webkit-line-clamp: 4;">${escapeHtml(m.text)}</div>
+                  <div class="item-badges">
+                    ${(m.forensic_badges || []).map(b => `<span class="badge badge-cpf">${escapeHtml(b.label)}</span>`).join('')}
+                    <button class="btn" style="padding:1px 7px; font-size:10.5px;" onclick="event.stopPropagation(); openRawSqliteModal(${m.pk})">🔬 SQLite</button>
+                    <button class="btn" style="padding:1px 7px; font-size:10.5px;" onclick="event.stopPropagation(); toggleBookmarkByPk(${m.pk})">⭐ Evidência</button>
+                  </div>
+                </div>
+              `;
+            }).join('');
+          }
+        }
+
+        else if (currentTab === 'links') {
+          const params = new URLSearchParams({ q: state.links.q });
+          const res = await fetch(`/api/search/links?${params}`, { signal });
+          const data = await res.json();
+          if (countEl) countEl.textContent = `${data.total} mensagens com links`;
+
+          listEl.innerHTML = data.results.map(m => `
+            <div class="list-item" onclick="openChatAtMessage(${m.session_pk}, ${m.pk}, '')">
+              <div class="item-top">
+                <div class="item-title">${escapeHtml(m.session_name)}</div>
+                <div class="item-date">${escapeHtml(m.date.formatted)}</div>
+              </div>
+              <div style="font-size:11.5px; color:#38bdf8;">${escapeHtml(m.sender_name)}</div>
+              <div class="item-sub" style="-webkit-line-clamp: 3;">${highlightText(m.text, state.links.q)}</div>
+              <div class="item-badges">
+                ${(m.links || []).map(l => `
+                  <a href="${escapeHtml(l.href)}" target="_blank" rel="noopener" class="badge badge-link" onclick="event.stopPropagation()">🔗 ${escapeHtml(l.display.slice(0, 42))}</a>
+                `).join('')}
+              </div>
+            </div>
+          `).join('');
+        }
+
+        else if (currentTab === 'media') {
+          const params = new URLSearchParams({
+            media_type: state.media.type,
+            availability: state.media.availability,
+            q: state.media.q
+          });
+          if (state.media.sessionPk) params.set('session_pk', state.media.sessionPk);
+          const res = await fetch(`/api/search/media?${params}`, { signal });
+          const data = await res.json();
+          if (countEl) countEl.textContent = `${data.total} itens de mídia`;
+
+          listEl.innerHTML = data.results.map(item => {
+            const med = item.media || {};
+            const regId = registerMediaItem(item);
+            let thumbHtml = `<div class="media-thumb">📄</div>`;
+            if (med.on_disk && med.media_type === 'image') {
+              thumbHtml = `<img class="media-thumb" loading="lazy" decoding="async" src="${med.url}" alt="img" onclick="event.stopPropagation(); openLightbox('${med.url}', '${escapeHtml(med.sha256 || '')}', '${regId}')" />`;
+            } else if (med.media_type === 'audio') {
+              thumbHtml = `<div class="media-thumb">🎵</div>`;
+            } else if (med.media_type === 'video') {
+              thumbHtml = `<div class="media-thumb">🎬</div>`;
+            } else if (med.media_type === 'location') {
+              thumbHtml = `<div class="media-thumb">📍</div>`;
+            }
+
+            return `
+              <div class="media-card">
+                ${thumbHtml}
+                <div class="media-card-body">
+                  <div class="item-top">
+                    <div class="item-title" style="font-size:13px;">${escapeHtml(item.session_name)}</div>
+                    <div class="item-date">${escapeHtml(item.date.formatted)}</div>
+                  </div>
+                  <div style="font-size:11.5px; color:var(--text-secondary);">
+                    ${escapeHtml(item.sender_name)} • <strong>${escapeHtml(med.filename || (med.media_type === 'location' ? 'Localização GPS' : 'Sem nome'))}</strong>
+                  </div>
+                  ${renderPhotoQuickProps(med)}
+                  ${med.on_disk && med.media_type === 'audio' ? `
+                    <audio controls preload="none" class="msg-audio-player" src="${med.url}"></audio>
+                  ` : ''}
+                  ${!med.on_disk && med.media_type !== 'location' ? `<div class="media-missing">Ausente na pasta Media (${escapeHtml(med.db_path || '')})</div>` : ''}
+                  ${med.media_type !== 'location' ? renderSha256Box(med.sha256) : ''}
+                  <div class="item-badges" style="margin-top:4px;">
+                    <button class="btn" style="padding:2px 8px; font-size:11px;" onclick="openMediaPropertiesModal('${regId}')">🔍 Propriedades / Localização</button>
+                    <button class="btn" style="padding:2px 8px; font-size:11px;" onclick="toggleBookmarkByRegId('${regId}')">⭐ Evidência</button>
+                    ${item.pk ? `<button class="btn" style="padding:2px 8px; font-size:11px;" onclick="openRawSqliteModal(${item.pk})">🔬 SQLite</button>` : ''}
+                    ${item.session_pk && item.pk ? `<button class="btn" style="padding:2px 8px; font-size:11px;" onclick="openChatAtMessage(${item.session_pk}, ${item.pk}, '')">💬 Ver na conversa</button>` : ''}
+                    ${med.on_disk ? `<a class="btn" style="padding:2px 8px; font-size:11px; text-decoration:none;" href="${med.url}" download target="_blank">⬇ Baixar</a>` : ''}
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+
+        else if (currentTab === 'rankings') {
+          const rk = state.rankings;
+          const params = new URLSearchParams({
+            include_owner: rk.includeOwner
+          });
+          if (rk.sessionPk) params.set('session_pk', rk.sessionPk);
+          const res = await fetch(`/api/rankings?${params}`, { signal });
+          const data = await res.json();
+          const t = data.totals || {};
+
+          const sortKey = rk.sortBy || 'total_messages';
+          const metricLabels = {
+            total_messages: { label: 'Mensagens Totais', icon: '✉️' },
+            media_total: { label: 'Mídias Totais (Banco)', icon: '📎' },
+            media_on_disk: { label: 'Mídias Físicas (Pasta Media)', icon: '💾' },
+            image: { label: 'Fotos / Imagens', icon: '🖼️' },
+            audio: { label: 'Áudios / Mensagens de Voz', icon: '🎵' },
+            video: { label: 'Vídeos', icon: '🎬' },
+            location: { label: 'Localizações GPS', icon: '📍' },
+            vcard: { label: 'Contatos (vCard)', icon: '👤' }
+          };
+          const currentMetric = metricLabels[sortKey] || metricLabels.total_messages;
+
+          let items = rk.scope === 'chats' ? (data.chats || []) : (data.senders || []);
+          if (rk.q.trim()) {
+            const qNorm = normalizeTextClient(rk.q.trim());
+            items = items.filter(it => normalizeTextClient(`${it.name} ${it.jid}`).includes(qNorm));
+          }
+
+          if (sortKey !== 'total_messages') {
+            items = items.filter(it => (it[sortKey] || 0) > 0);
+          }
+
+          items.sort((a, b) => (b[sortKey] || 0) - (a[sortKey] || 0) || (b.total_messages - a.total_messages));
+
+          const maxVal = items.length ? Math.max(1, items[0][sortKey] || 1) : 1;
+          if (countEl) {
+            countEl.textContent = `Ranking por ${currentMetric.icon} ${currentMetric.label}: ${items.length} participantes/chats`;
+          }
+
+          const summaryDashboardHtml = `
+            <div style="padding:10px 12px; background:#182229; border-bottom:1px solid var(--border); font-size:11.5px;">
+              <div style="font-weight:700; color:var(--accent-hover); margin-bottom:6px;">
+                📊 Resumo Geral de Mídias por Sub-Área ${rk.sessionPk ? `(Chat #${rk.sessionPk})` : '(Todo o Banco)'}
+              </div>
+              <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:5px;">
+                <div style="background:#111b21; padding:5px 7px; border-radius:5px; border:1px solid var(--border); cursor:pointer;" onclick="state.rankings.sortBy='total_messages'; renderSidebarControls(); refreshSidebarList()">
+                  <div style="color:var(--text-secondary);">✉️ Mensagens</div>
+                  <strong style="font-size:13px;">${(t.total_messages || 0).toLocaleString('pt-BR')}</strong>
+                </div>
+                <div style="background:#111b21; padding:5px 7px; border-radius:5px; border:1px solid var(--border); cursor:pointer;" onclick="state.rankings.sortBy='media_total'; renderSidebarControls(); refreshSidebarList()">
+                  <div style="color:var(--text-secondary);">📎 Mídias Total</div>
+                  <strong style="font-size:13px; color:#34d399;">${(t.media_total || 0).toLocaleString('pt-BR')}</strong> <span style="font-size:10px; color:var(--text-secondary);">(${t.media_on_disk || 0} disco)</span>
+                </div>
+                <div style="background:#111b21; padding:5px 7px; border-radius:5px; border:1px solid var(--border); cursor:pointer;" onclick="state.rankings.sortBy='image'; renderSidebarControls(); refreshSidebarList()">
+                  <div style="color:var(--text-secondary);">🖼️ Fotos</div>
+                  <strong style="font-size:13px; color:#38bdf8;">${(t.image || 0).toLocaleString('pt-BR')}</strong> <span style="font-size:10px; color:var(--text-secondary);">(${t.image_on_disk || 0} disco)</span>
+                </div>
+                <div style="background:#111b21; padding:5px 7px; border-radius:5px; border:1px solid var(--border); cursor:pointer;" onclick="state.rankings.sortBy='audio'; renderSidebarControls(); refreshSidebarList()">
+                  <div style="color:var(--text-secondary);">🎵 Áudios</div>
+                  <strong style="font-size:13px; color:#fbbf24;">${(t.audio || 0).toLocaleString('pt-BR')}</strong> <span style="font-size:10px; color:var(--text-secondary);">(${t.audio_on_disk || 0} disco)</span>
+                </div>
+                <div style="background:#111b21; padding:5px 7px; border-radius:5px; border:1px solid var(--border); cursor:pointer;" onclick="state.rankings.sortBy='video'; renderSidebarControls(); refreshSidebarList()">
+                  <div style="color:var(--text-secondary);">🎬 Vídeos</div>
+                  <strong style="font-size:13px;">${(t.video || 0).toLocaleString('pt-BR')}</strong>
+                </div>
+                <div style="background:#111b21; padding:5px 7px; border-radius:5px; border:1px solid var(--border); cursor:pointer;" onclick="state.rankings.sortBy='location'; renderSidebarControls(); refreshSidebarList()">
+                  <div style="color:var(--text-secondary);">📍 GPS / 👤 vCard</div>
+                  <strong style="font-size:13px;">${t.location || 0} GPS / ${t.vcard || 0} vCard</strong>
+                </div>
+              </div>
+            </div>
+          `;
+
+          const rowsHtml = items.map((it, idx) => {
+            const rankNum = idx + 1;
+            const medal = rankNum === 1 ? '🥇 1º' : (rankNum === 2 ? '🥈 2º' : (rankNum === 3 ? '🥉 3º' : `#${rankNum}`));
+            const mainVal = it[sortKey] || 0;
+            const pct = Math.min(100, Math.round((mainVal / maxVal) * 100));
+            const clickAction = it.session_pk ? `onclick="openChat(${it.session_pk})"` : '';
+
+            return `
+              <div class="list-item" ${clickAction}>
+                <div class="item-top">
+                  <div class="item-title">
+                    <span style="color:${rankNum <= 3 ? '#fbbf24' : '#38bdf8'}; margin-right:5px;">${medal}</span>
+                    ${escapeHtml(it.name)}
+                  </div>
+                  <div style="font-weight:700; font-size:13px; color:var(--accent-hover);">
+                    ${currentMetric.icon} ${mainVal.toLocaleString('pt-BR')}
+                  </div>
+                </div>
+                <div style="font-size:11px; color:var(--text-secondary); display:flex; justify-content:space-between;">
+                  <span>${escapeHtml(it.jid || '')}</span>
+                  ${it.is_group ? '<span class="badge badge-group">Grupo</span>' : ''}
+                </div>
+                <div style="width:100%; height:6px; background:#1f2c34; border-radius:999px; overflow:hidden; margin:3px 0;">
+                  <div style="width:${pct}%; height:100%; background:linear-gradient(90deg, #00a884, #38bdf8);"></div>
+                </div>
+                <div class="item-badges">
+                  <span class="badge ${sortKey === 'total_messages' ? 'badge-media' : ''}">✉️ ${it.total_messages.toLocaleString('pt-BR')} msgs</span>
+                  <span class="badge ${sortKey === 'media_total' ? 'badge-media' : ''}">📎 ${it.media_total.toLocaleString('pt-BR')} mídias (${it.media_on_disk} disco)</span>
+                  ${it.image > 0 ? `<span class="badge ${sortKey === 'image' ? 'badge-cpf' : ''}">🖼️ ${it.image} fotos (${it.image_on_disk} disco)</span>` : ''}
+                  ${it.audio > 0 ? `<span class="badge ${sortKey === 'audio' ? 'badge-cpf' : ''}">🎵 ${it.audio} áudios (${it.audio_on_disk} disco)</span>` : ''}
+                  ${it.video > 0 ? `<span class="badge ${sortKey === 'video' ? 'badge-cpf' : ''}">🎬 ${it.video} vídeos</span>` : ''}
+                  ${it.location > 0 ? `<span class="badge ${sortKey === 'location' ? 'badge-cpf' : ''}">📍 ${it.location} GPS</span>` : ''}
+                  ${it.vcard > 0 ? `<span class="badge ${sortKey === 'vcard' ? 'badge-cpf' : ''}">👤 ${it.vcard} vCard</span>` : ''}
+                  ${it.other_media > 0 ? `<span class="badge">📄 ${it.other_media} outros</span>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('');
+
+          listEl.innerHTML = summaryDashboardHtml + (rowsHtml || `<div style="padding:20px; color:var(--text-secondary); font-size:13px;">Nenhum registro encontrado para esta sub-área de mídia.</div>`);
+        }
+
+        else if (currentTab === 'contacts') {
+          const params = new URLSearchParams({ q: state.contacts.q });
+          const res = await fetch(`/api/contacts?${params}`, { signal });
+          const data = await res.json();
+          if (countEl) countEl.textContent = `${data.total} contatos`;
+
+          listEl.innerHTML = data.contacts.map(c => `
+            <div class="list-item" ${c.session_pk ? `onclick="openChat(${c.session_pk})"` : ''}>
+              <div class="item-top">
+                <div class="item-title">${escapeHtml(c.full_name)}</div>
+                <div class="item-date">${escapeHtml(c.phone)}</div>
+              </div>
+              <div class="item-sub">${escapeHtml(c.status_text || '')}</div>
+              <div class="item-badges">
+                ${c.whatsapp_id ? `<span class="badge">ID: ${escapeHtml(c.whatsapp_id)}</span>` : ''}
+                ${c.session_pk ? `<span class="badge badge-media">💬 Abrir conversa</span>` : ''}
+              </div>
+            </div>
+          `).join('');
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        console.error('Erro ao atualizar lista lateral:', err);
+      }
+    }
+
+    async function openChat(sessionPk, offset = null, aroundPk = null, highlightTerm = '') {
+      currentSessionPk = sessionPk;
+      currentHighlightTerm = highlightTerm || '';
+
+      const params = new URLSearchParams({ limit: currentChatLimit });
+      if (aroundPk !== null && aroundPk !== undefined) {
+        params.set('around_pk', aroundPk);
+      } else if (offset !== null && offset !== undefined) {
+        params.set('offset', offset);
+      }
+
+      const res = await fetch(`/api/chats/${sessionPk}/messages?${params}`);
+      const data = await res.json();
+
+      currentChatOffset = data.offset;
+      currentChatTotal = data.total;
+
+      // Atualiza cabeçalho
+      const sess = data.session;
+      document.getElementById('chatHeader').style.display = 'flex';
+      document.getElementById('chatPagination').style.display = 'flex';
+      document.getElementById('chatTitle').innerHTML = `
+        <span>${escapeHtml(sess.name)}</span>
+        ${sess.is_group ? '<span class="badge badge-group">Grupo</span>' : ''}
+      `;
+      document.getElementById('chatSub').textContent = `${sess.jid} ${sess.contact_status ? ' • ' + sess.contact_status : ''} • ${data.total} mensagens`;
+
+      // Atualiza barra de paginação
+      const startNum = data.total === 0 ? 0 : data.offset + 1;
+      const endNum = Math.min(data.offset + data.messages.length, data.total);
+      document.getElementById('chatRangeLabel').textContent = `Exibindo mensagens ${startNum}–${endNum} de ${data.total}`;
+      document.getElementById('btnFirstPage').disabled = data.offset <= 0;
+      document.getElementById('btnPrevPage').disabled = data.offset <= 0;
+      document.getElementById('btnNextPage').disabled = (data.offset + data.messages.length) >= data.total;
+      document.getElementById('btnLastPage').disabled = (data.offset + data.messages.length) >= data.total;
+
+      renderMessages(data.messages, aroundPk);
+
+      if (currentTab === 'chats') {
+        document.querySelectorAll('.sidebar-list .list-item').forEach(el => {
+          el.classList.remove('active');
+        });
+      }
+    }
+
+    function openChatAtMessage(sessionPk, messagePk, highlightTerm = '') {
+      openChat(sessionPk, null, messagePk, highlightTerm);
+    }
+
+    function loadChatPage(dir) {
+      if (!currentSessionPk) return;
+      let nextOffset = currentChatOffset;
+      if (dir === 'first') nextOffset = 0;
+      else if (dir === 'prev') nextOffset = Math.max(0, currentChatOffset - currentChatLimit);
+      else if (dir === 'next') nextOffset = Math.min(Math.max(0, currentChatTotal - 1), currentChatOffset + currentChatLimit);
+      else if (dir === 'last') nextOffset = Math.max(0, currentChatTotal - currentChatLimit);
+      openChat(currentSessionPk, nextOffset, null, currentHighlightTerm);
+    }
+
+    function renderMessages(messages, targetPk = null) {
+      const container = document.getElementById('chatMessages');
+      if (!messages.length) {
+        container.innerHTML = `<div class="empty-state"><h2>Nenhuma mensagem nesta janela</h2></div>`;
+        return;
+      }
+
+      let lastDate = '';
+      const htmlParts = [];
+
+      for (const m of messages) {
+        registerMessageItem(m);
+        const dOnly = m.date.date_only || '';
+        if (dOnly && dOnly !== lastDate) {
+          htmlParts.push(`<div class="date-divider">${escapeHtml(dOnly)}</div>`);
+          lastDate = dOnly;
+        }
+
+        const isOut = m.is_from_me;
+        const isTarget = targetPk && m.pk === targetPk;
+        const bookmarked = isBookmarked(m);
+
+        let mediaHtml = '';
+        if (m.media) {
+          const med = m.media;
+          const regId = registerMediaItem(m);
+          if (med.on_disk) {
+            if (med.media_type === 'image') {
+              mediaHtml = `
+                <div class="msg-media-box">
+                  <img class="msg-media-img" loading="lazy" decoding="async" src="${med.url}" alt="${escapeHtml(med.filename)}" onclick="openLightbox('${med.url}', '${escapeHtml(med.sha256 || '')}', '${regId}')" />
+                  <div class="media-filename">
+                    <span>🖼️ ${escapeHtml(med.filename)}</span>
+                    <div style="display:flex; gap:8px;">
+                      <a href="javascript:void(0)" onclick="openMediaPropertiesModal('${regId}')" style="color:#38bdf8;">🔍 Propriedades / Localização</a>
+                      <a href="${med.url}" download style="color:#6ee7b7;">Baixar</a>
+                    </div>
+                  </div>
+                  ${renderPhotoQuickProps(med)}
+                  ${renderSha256Box(med.sha256)}
+                </div>
+              `;
+            } else if (med.media_type === 'audio') {
+              mediaHtml = `
+                <div class="msg-media-box">
+                  <audio controls preload="metadata" class="msg-audio-player" src="${med.url}"></audio>
+                  <div class="media-filename">
+                    <span>🎵 ${escapeHtml(med.filename)}</span>
+                    <div style="display:flex; gap:8px;">
+                      <a href="javascript:void(0)" onclick="openMediaPropertiesModal('${regId}')" style="color:#38bdf8;">🔍 Propriedades</a>
+                      <a href="${med.url}" download style="color:#6ee7b7;">Baixar</a>
+                    </div>
+                  </div>
+                  ${renderSha256Box(med.sha256)}
+                </div>
+              `;
+            } else if (med.media_type === 'video') {
+              mediaHtml = `
+                <div class="msg-media-box">
+                  <video controls preload="metadata" style="max-width:320px; border-radius:6px;" src="${med.url}"></video>
+                  <div class="media-filename">
+                    <span>🎬 ${escapeHtml(med.filename)}</span>
+                    <div style="display:flex; gap:8px;">
+                      <a href="javascript:void(0)" onclick="openMediaPropertiesModal('${regId}')" style="color:#38bdf8;">🔍 Propriedades</a>
+                      <a href="${med.url}" download style="color:#6ee7b7;">Baixar</a>
+                    </div>
+                  </div>
+                  ${renderSha256Box(med.sha256)}
+                </div>
+              `;
+            } else {
+              mediaHtml = `
+                <div class="msg-media-box">
+                  <div class="media-filename">
+                    <span>📎 ${escapeHtml(med.filename)}</span>
+                    <div style="display:flex; gap:8px;">
+                      <a href="javascript:void(0)" onclick="openMediaPropertiesModal('${regId}')" style="color:#38bdf8;">🔍 Propriedades</a>
+                      <a href="${med.url}" download style="color:#6ee7b7;">Baixar arquivo</a>
+                    </div>
+                  </div>
+                  ${renderSha256Box(med.sha256)}
+                </div>
+              `;
+            }
+          } else if (med.vcard_name || med.vcard_string) {
+            mediaHtml = `
+              <div class="msg-media-box">
+                <div style="font-size:12.5px; font-weight:600;">👤 Contato (vCard): ${escapeHtml(med.vcard_name || 'Contato')}</div>
+                ${med.sha256 ? renderSha256Box(med.sha256) : ''}
+              </div>
+            `;
+          } else if (med.gps && med.gps.has_gps) {
+            mediaHtml = `
+              <div class="msg-media-box">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                  <a href="${escapeHtml(med.gps.maps_url)}" target="_blank" style="color:#34d399; font-size:12.5px; font-weight:600;">📍 Localização GPS: ${med.gps.latitude.toFixed(5)}, ${med.gps.longitude.toFixed(5)}</a>
+                  <button class="btn" style="padding:2px 8px; font-size:11px;" onclick="openMediaPropertiesModal('${regId}')">🗺️ Ver Mapa / Detalhes</button>
+                </div>
+              </div>
+            `;
+          } else if (med.db_path) {
+            mediaHtml = `
+              <div class="msg-media-box">
+                <div class="media-missing">📎 Mídia registrada no banco mas ausente na pasta Media: ${escapeHtml(med.filename)}</div>
+                ${renderPhotoQuickProps(med)}
+                <div style="margin-top:4px;">
+                  <a href="javascript:void(0)" onclick="openMediaPropertiesModal('${regId}')" style="color:#38bdf8; font-size:11.5px;">🔍 Ver propriedades registradas no banco</a>
+                </div>
+                ${renderSha256Box(med.sha256)}
+              </div>
+            `;
+          }
+        }
+
+        const textHtml = m.text
+          ? `<div class="msg-text">${highlightText(m.text, currentHighlightTerm)}</div>`
+          : (!mediaHtml ? `<div class="msg-text" style="color:var(--text-secondary); font-style:italic;">[Evento de sistema / mensagem sem texto]</div>` : '');
+
+        htmlParts.push(`
+          <div class="msg-row ${isOut ? 'out' : 'in'}" id="msg-pk-${m.pk}">
+            <div class="msg-bubble ${isTarget ? 'highlight-target' : ''}">
+              <div class="msg-sender">${escapeHtml(m.sender_name)}</div>
+              ${mediaHtml}
+              ${textHtml}
+              <div class="msg-meta" style="flex-wrap:wrap; margin-top:6px;">
+                <button type="button" class="sha256-copy-btn" id="bm-btn-${m.pk}" style="${bookmarked ? 'color:#fbbf24; border-color:#f59e0b;' : ''}" onclick="toggleBookmarkByPk(${m.pk})">${bookmarked ? '⭐ Evidência Marcada' : '⭐ Evidência'}</button>
+                <button type="button" class="sha256-copy-btn" onclick="openRawSqliteModal(${m.pk})">🔬 SQLite Bruto</button>
+                ${m.stanza_id ? `<span title="WhatsApp Stanza ID: ${escapeHtml(m.stanza_id)}">ID:${escapeHtml(String(m.stanza_id).slice(0, 8))}…</span>` : ''}
+                <span>Z_PK #${m.pk}</span>
+                <span>${escapeHtml(m.date.time_only)}</span>
+              </div>
+            </div>
+          </div>
+        `);
+      }
+
+      container.innerHTML = htmlParts.join('');
+
+      if (targetPk) {
+        const el = document.getElementById(`msg-pk-${targetPk}`);
+        if (el) {
+          setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
+        }
+      } else {
+        container.scrollTop = 0;
+      }
+    }
+
+    function searchInCurrentChat() {
+      if (!currentSessionPk) return;
+      const val = document.getElementById('inChatSearchInput').value.trim();
+      state.search.q = val;
+      state.search.sessionPk = currentSessionPk;
+      switchTab('search');
+    }
+
+    function filterMediaCurrentChat() {
+      if (!currentSessionPk) return;
+      state.media.sessionPk = currentSessionPk;
+      switchTab('media');
+    }
+
+    function rankingInCurrentChat() {
+      if (!currentSessionPk) return;
+      state.rankings.sessionPk = currentSessionPk;
+      state.rankings.scope = 'senders';
+      switchTab('rankings');
+    }
+
+    async function showChatInfoModal() {
+      if (!currentSessionPk) return;
+      const res = await fetch(`/api/chats/${currentSessionPk}/info`);
+      const data = await res.json();
+      const s = data.session;
+      const c = data.contact;
+      const members = data.members || [];
+
+      document.getElementById('infoModalTitle').textContent = `Detalhes: ${s.name}`;
+      document.getElementById('infoModalBody').innerHTML = `
+        <p><strong>JID:</strong> ${escapeHtml(s.jid)}</p>
+        <p><strong>Tipo:</strong> ${s.is_group ? 'Grupo' : 'Conversa Individual'}</p>
+        <p><strong>Total de Mensagens:</strong> ${s.message_count}</p>
+        <p><strong>Mídias disponíveis no disco:</strong> ${s.media_disk_count} (de ${s.media_db_count} registradas no banco)</p>
+        ${c ? `
+          <hr style="border-color:var(--border); margin:10px 0;" />
+          <h4>Dados em Contacts.sqlite</h4>
+          <p><strong>Nome Completo:</strong> ${escapeHtml(c.full_name)}</p>
+          <p><strong>Telefone:</strong> ${escapeHtml(c.phone)}</p>
+          <p><strong>Status/Recado:</strong> ${escapeHtml(c.status_text)}</p>
+        ` : ''}
+        ${members.length ? `
+          <hr style="border-color:var(--border); margin:10px 0;" />
+          <h4>Participantes do Grupo (${members.length})</h4>
+          <ul style="padding-left:18px; margin-top:6px;">
+            ${members.map(m => `<li><strong>${escapeHtml(m.display_name)}</strong> (${escapeHtml(m.jid)}) ${m.is_admin ? '<span class="badge badge-group">Admin</span>' : ''}</li>`).join('')}
+          </ul>
+        ` : ''}
+      `;
+      document.getElementById('chatInfoModal').classList.add('open');
+    }
+
+    function openLightbox(url, sha256 = '', regId = '') {
+      document.getElementById('lightboxImg').src = url;
+      document.getElementById('lightboxDownload').href = url;
+      document.getElementById('lightboxSha256').innerHTML = sha256 ? renderSha256Box(sha256) : '';
+      const propsBtn = document.getElementById('lightboxPropsBtn');
+      if (regId && mediaRegistry[regId]) {
+        propsBtn.style.display = 'inline-flex';
+        propsBtn.onclick = () => {
+          document.getElementById('lightboxModal').classList.remove('open');
+          openMediaPropertiesModal(regId);
+        };
+      } else {
+        propsBtn.style.display = 'none';
+      }
+      document.getElementById('lightboxModal').classList.add('open');
+    }
+
+    function openConfigModal() {
+      document.getElementById('configModal').classList.add('open');
+    }
+
+    function closeConfigModal() {
+      document.getElementById('configModal').classList.remove('open');
+    }
+
+    async function browseNativeFolder() {
+      const res = await fetch('/api/browse-folder', { method: 'POST' });
+      const data = await res.json();
+      if (data.ok && data.detected) {
+        document.getElementById('cfgBaseDir').value = data.detected.base_dir || '';
+        if (data.detected.chat_db) document.getElementById('cfgChatDb').value = data.detected.chat_db;
+        if (data.detected.contacts_db) document.getElementById('cfgContactsDb').value = data.detected.contacts_db;
+        if (data.detected.media_dir) document.getElementById('cfgMediaDir').value = data.detected.media_dir;
+      }
+    }
+
+    async function applyConfig() {
+      const payload = {
+        base_dir: document.getElementById('cfgBaseDir').value.trim(),
+        chat_db: document.getElementById('cfgChatDb').value.trim(),
+        contacts_db: document.getElementById('cfgContactsDb').value.trim(),
+        media_dir: document.getElementById('cfgMediaDir').value.trim(),
+      };
+      const res = await fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        alert('Erro ao carregar caminhos: ' + (err.detail || 'Verifique os caminhos informados'));
+        return;
+      }
+      closeConfigModal();
+      await loadStatus();
+      await refreshSidebarList();
+    }
+
+    async function openRawSqliteModal(messagePk) {
+      const res = await fetch(`/api/messages/${messagePk}/raw`);
+      if (!res.ok) {
+        alert('Erro ao carregar registro bruto SQLite.');
+        return;
+      }
+      const data = await res.json();
+      const m = data.raw_zwamessage || {};
+      const mi = data.raw_zwamediaitem;
+      const fmt = data.formatted || {};
+      const isAndroid = (data.platform || '').startsWith('android');
+      const msgTableName = isAndroid ? (data.platform === 'android_modern' ? 'message' : 'messages') : 'ZWAMESSAGE';
+      const mediaTableName = isAndroid ? 'message_media / message_location' : 'ZWAMEDIAITEM';
+
+      document.getElementById('rawSqliteTitle').textContent = `🔬 Auditoria SQLite Bruto — ${msgTableName} (PK = ${messagePk})`;
+
+      function renderKvTable(obj) {
+        if (!obj) return `<p style="color:var(--text-secondary);">Nenhum registro vinculado.</p>`;
+        const keys = Object.keys(obj);
+        return `
+          <div style="display:grid; grid-template-columns: repeat(2, 1fr); gap:5px 14px; font-family:monospace; font-size:11.5px;">
+            ${keys.map(k => `<div style="border-bottom:1px solid rgba(255,255,255,0.05); padding:2px 0;"><strong style="color:#38bdf8;">${escapeHtml(k)}:</strong> <span style="color:#e2e8f0; word-break:break-all;">${escapeHtml(obj[k] === null ? 'NULL' : String(obj[k]))}</span></div>`).join('')}
+          </div>
+        `;
+      }
+
+      document.getElementById('rawSqliteBody').innerHTML = `
+        <div style="background:#182229; padding:12px; border-radius:8px; border:1px solid var(--border);">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <h4 style="color:#34d399;">📌 Resumo Técnico de Auditoria (${isAndroid ? '🤖 Android SQLite' : '🍎 iOS CoreData'})</h4>
+            <button class="btn" style="padding:3px 9px; font-size:11.5px;" onclick="toggleBookmarkByPk(${messagePk})">⭐ Marcar como Evidência</button>
+          </div>
+          <p><strong>Tabela:</strong> <code>${msgTableName}</code> • <strong>Chave Primária (PK / _id):</strong> <code>${messagePk}</code> • <strong>Ordem (Sort):</strong> <code>${escapeHtml(fmt.sort)}</code></p>
+          <p><strong>WhatsApp Stanza ID (key_id / ZSTANZAID):</strong> <code>${escapeHtml(fmt.stanza_id || 'N/A')}</code></p>
+          <p><strong>Direção (from_me / ZISFROMME):</strong> <code>${fmt.is_from_me ? 1 : 0}</code> (${fmt.is_from_me ? 'Enviada pelo titular do aparelho' : 'Recebida de terceiro'})</p>
+          <p><strong>Timestamp Bruto:</strong> <code>${escapeHtml(fmt.date && fmt.date.raw)}</code> → <strong>UTC-3:</strong> ${escapeHtml((fmt.date && fmt.date.formatted) || '')}</p>
+          ${renderSha256Box(data.chat_db_sha256, 'SHA-256 Banco de Conversas')}
+        </div>
+
+        <div style="background:#182229; padding:12px; border-radius:8px; border:1px solid var(--border);">
+          <h4 style="color:#38bdf8; margin-bottom:8px;">🗄️ Colunas Brutas de <code>${msgTableName}</code> (PK = ${messagePk})</h4>
+          ${renderKvTable(m)}
+        </div>
+
+        ${mi ? `
+          <div style="background:#182229; padding:12px; border-radius:8px; border:1px solid var(--border);">
+            <h4 style="color:#38bdf8; margin-bottom:8px;">📎 Colunas Brutas de <code>${mediaTableName}</code></h4>
+            ${renderKvTable(mi)}
+          </div>
+        ` : ''}
+      `;
+      document.getElementById('rawSqliteModal').classList.add('open');
+    }
+
+    async function openChainOfCustodyModal() {
+      if (!globalStatusData) await loadStatus();
+      const f = (globalStatusData && globalStatusData.forensic) || {};
+      const s = (globalStatusData && globalStatusData.stats) || {};
+      const chatDb = f.chat_db_integrity || {};
+      const contactsDb = f.contacts_db_integrity || {};
+      const core = f.coredata_metadata || {};
+      const bounds = f.temporal_bounds || {};
+      const dirStats = f.direction_stats || {};
+      const bms = Object.values(bookmarkedEvidence);
+
+      document.getElementById('chainOfCustodyBody').innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; background:rgba(0,168,132,0.12); border:1px solid var(--accent); padding:10px 14px; border-radius:8px;">
+          <div>
+            <div style="font-weight:700; color:#6ee7b7;">🔒 Garantia Forense Ativa: ${escapeHtml(f.access_guarantee || 'Modo Read-Only (mode=ro)')}</div>
+            <div style="font-size:12px; color:var(--text-secondary);">Autor da Ferramenta: <strong>${escapeHtml(f.creator || 'Rafael Brown')}</strong> • Todos os arquivos da evidência permanecem intactos no disco.</div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button class="btn btn-primary" onclick="generatePrintableForensicReport()">🖨️ Gerar / Imprimir Laudo Pericial (HTML/PDF)</button>
+            <button class="btn" onclick="exportForensicJson()">📥 Exportar JSON Forense</button>
+          </div>
+        </div>
+
+        <div style="background:#182229; padding:12px; border-radius:8px; border:1px solid var(--border);">
+          <h4 style="color:#38bdf8; margin-bottom:8px;">🗄️ 1. Hashes de Integridade dos Bancos SQLite (Cadeia de Custódia)</h4>
+          <p><strong>Banco de Conversas:</strong> <code>${escapeHtml(chatDb.filename || '-')}</code> (${escapeHtml(chatDb.size_human || '-')}) • Modificado em: ${escapeHtml(chatDb.modified_at || '-')}</p>
+          ${renderSha256Box(chatDb.sha256, 'SHA-256 (Conversas)')}
+          ${chatDb.md5 ? renderSha256Box(chatDb.md5, 'MD5 (Conversas)') : ''}
+          ${contactsDb.filename ? `
+            <hr style="border-color:var(--border); margin:10px 0;" />
+            <p><strong>Banco de Contatos:</strong> <code>${escapeHtml(contactsDb.filename)}</code> (${escapeHtml(contactsDb.size_human || '-')}) • Modificado em: ${escapeHtml(contactsDb.modified_at || '-')}</p>
+            ${renderSha256Box(contactsDb.sha256, 'SHA-256 (Contatos)')}
+            ${contactsDb.md5 ? renderSha256Box(contactsDb.md5, 'MD5 (Contatos)') : ''}
+          ` : ''}
+          ${(f.wal_journal_files && f.wal_journal_files.length) ? `
+            <hr style="border-color:var(--border); margin:10px 0;" />
+            <p style="color:#fbbf24; font-weight:600;">⚠️ Arquivos Auxiliares SQLite Detectados (WAL / SHM / Journal — ${f.wal_journal_files.length}):</p>
+            ${f.wal_journal_files.map(wf => `
+              <div style="margin-top:6px;">
+                <p><strong>${escapeHtml(wf.aux_type)}:</strong> <code>${escapeHtml(wf.filename)}</code> (${escapeHtml(wf.size_human)})</p>
+                ${renderSha256Box(wf.sha256, 'SHA-256 (' + wf.aux_type + ')')}
+              </div>
+            `).join('')}
+          ` : ''}
+        </div>
+
+        <div style="background:#182229; padding:12px; border-radius:8px; border:1px solid var(--border);">
+          <h4 style="color:#38bdf8; margin-bottom:8px;">📱 2. Metadados Internos do Banco (${escapeHtml(f.platform_label || 'WhatsApp SQLite')})</h4>
+          <div style="display:grid; grid-template-columns: repeat(2, 1fr); gap:6px 16px;">
+            <div><strong>Plataforma Detectada:</strong> <code>${escapeHtml(f.platform_label || 'iOS')}</code></div>
+            <div><strong>UUID / Versão Interna:</strong> <code>${escapeHtml(core.z_uuid || '-')}</code></div>
+            <div><strong>Versão do Modelo WhatsApp:</strong> <code>${escapeHtml((core.model_versions || []).join(', ') || String(core.z_version || '-'))}</code></div>
+            <div><strong>Tipo de Store SQLite:</strong> <code>${escapeHtml(core.store_type || 'SQLite')}</code></div>
+            <div><strong>Primeira Mensagem Registrada:</strong> ${escapeHtml((bounds.first_message && bounds.first_message.formatted) || '-')}</div>
+            <div><strong>Última Mensagem Registrada:</strong> ${escapeHtml((bounds.last_message && bounds.last_message.formatted) || '-')}</div>
+            <div><strong>Mensagens Enviadas (Titular):</strong> ${(dirStats.sent_by_owner || 0).toLocaleString('pt-BR')}</div>
+            <div><strong>Mensagens Recebidas (Terceiros):</strong> ${(dirStats.received_by_owner || 0).toLocaleString('pt-BR')}</div>
+            <div><strong>Conversas Individuais / Grupos:</strong> ${s.individual_chats || 0} individuais / ${s.group_chats || 0} grupos</div>
+            <div><strong>Mídias Físicas na Pasta Media:</strong> ${s.disk_media_total || 0} (${s.disk_audio_count || 0} áudios, ${s.disk_image_count || 0} imagens)</div>
+          </div>
+        </div>
+
+        <div style="background:#182229; padding:12px; border-radius:8px; border:1px solid var(--border);">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <h4 style="color:#fbbf24;">⭐ 3. Evidências Selecionadas pelo Perito (${bms.length} itens)</h4>
+            ${bms.length ? `<button class="btn" style="padding:2px 8px; font-size:11px; color:#fca5a5;" onclick="if(confirm('Limpar todas as evidências marcadas?')){bookmarkedEvidence={}; saveBookmarks(); openChainOfCustodyModal();}">🗑️ Limpar Todas</button>` : ''}
+          </div>
+          ${bms.length ? `
+            <div style="display:flex; flex-direction:column; gap:8px;">
+              ${bms.map((b, idx) => `
+                <div style="background:#111b21; padding:9px 12px; border-radius:6px; border:1px solid var(--border);">
+                  <div style="display:flex; justify-content:space-between; font-weight:600; color:var(--text-primary);">
+                    <span>Item #${idx + 1} — ${escapeHtml(b.session_name)} (Z_PK: ${b.pk || 'Arquivo'})</span>
+                    <span style="font-size:11.5px; color:var(--text-secondary);">${escapeHtml(b.date_formatted)}</span>
+                  </div>
+                  <div style="font-size:12px; color:#38bdf8;">Remetente: ${escapeHtml(b.sender_name)} (${escapeHtml(b.from_jid || (b.is_from_me ? 'Titular' : ''))})</div>
+                  ${b.note ? `<div style="font-size:12px; color:#fbbf24; margin-top:3px;">📝 Nota Pericial: ${escapeHtml(b.note)}</div>` : ''}
+                  ${b.text ? `<div style="margin-top:4px; font-size:12.5px;">"${escapeHtml(b.text)}"</div>` : ''}
+                  ${b.media_filename ? `<div style="margin-top:4px; font-size:12px; color:#6ee7b7;">📎 Mídia: <code>${escapeHtml(b.media_filename)}</code> | SHA-256: <code>${escapeHtml(b.media_sha256)}</code></div>` : ''}
+                </div>
+              `).join('')}
+            </div>
+          ` : `<p style="color:var(--text-secondary); font-size:12.5px;">Nenhuma evidência marcada ainda. Durante a análise das conversas ou mídias, clique no botão <strong>⭐ Evidência</strong> para anexar mensagens/arquivos ao laudo.</p>`}
+        </div>
+      `;
+      document.getElementById('chainOfCustodyModal').classList.add('open');
+    }
+
+    function exportForensicJson() {
+      const report = {
+        generated_at: new Date().toISOString(),
+        tool: 'WhatsApp Forensic SQLite & Media Workstation',
+        creator: 'Rafael Brown',
+        status_and_integrity: globalStatusData,
+        bookmarked_evidence: Object.values(bookmarkedEvidence)
+      };
+      const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `laudo_forense_whatsapp_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function generatePrintableForensicReport() {
+      const f = (globalStatusData && globalStatusData.forensic) || {};
+      const s = (globalStatusData && globalStatusData.stats) || {};
+      const chatDb = f.chat_db_integrity || {};
+      const contactsDb = f.contacts_db_integrity || {};
+      const core = f.coredata_metadata || {};
+      const bounds = f.temporal_bounds || {};
+      const dirStats = f.direction_stats || {};
+      const bms = Object.values(bookmarkedEvidence);
+
+      const win = window.open('', '_blank');
+      if (!win) {
+        alert('Permita pop-ups para abrir a janela de impressão do Laudo Pericial.');
+        return;
+      }
+
+      const html = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Laudo Pericial — WhatsApp Forensic Workstation</title>
+  <style>
+    body { font-family: "Segoe UI", Roboto, Arial, sans-serif; color: #111827; margin: 32px; line-height: 1.5; font-size: 13px; }
+    h1 { font-size: 20px; margin-bottom: 4px; color: #0f172a; }
+    h2 { font-size: 15px; margin-top: 22px; margin-bottom: 8px; border-bottom: 2px solid #0f172a; padding-bottom: 4px; }
+    .meta-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 12px 16px; margin-bottom: 14px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12px; }
+    th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; vertical-align: top; }
+    th { background: #f1f5f9; font-weight: 700; }
+    code { font-family: Consolas, monospace; font-size: 11.5px; word-break: break-all; background: #f1f5f9; padding: 1px 4px; border-radius: 3px; }
+    .no-print { margin-bottom: 20px; display: flex; gap: 10px; }
+    @media print { .no-print { display: none; } body { margin: 12mm; } }
+  </style>
+</head>
+<body>
+  <div class="no-print">
+    <button onclick="window.print()" style="padding:8px 16px; font-weight:700; cursor:pointer;">🖨️ Imprimir / Salvar como PDF</button>
+    <button onclick="window.close()" style="padding:8px 16px; cursor:pointer;">Fechar</button>
+  </div>
+  <h1>RELATÓRIO TÉCNICO DE ANÁLISE PERICIAL — WHATSAPP (SQLITE / MÍDIAS)</h1>
+  <p><strong>Ferramenta Forense:</strong> WhatsApp Forensic SQLite & Media Workstation • <strong>Criador/Autor:</strong> Rafael Brown<br/>
+  <strong>Data/Hora de Emissão:</strong> ${escapeHtml(new Date().toLocaleString('pt-BR'))} • <strong>Modo de Acesso:</strong> Read-Only (<code>mode=ro</code>)</p>
+
+  <h2>1. CADEIA DE CUSTÓDIA E INTEGRIDADE DOS ARQUIVOS DE EVIDÊNCIA</h2>
+  <div class="meta-box">
+    <p><strong>Banco de Conversas:</strong> <code>${escapeHtml(chatDb.abs_path || '')}</code> (${escapeHtml(chatDb.size_human || '')})<br/>
+    <strong>SHA-256:</strong> <code>${escapeHtml(chatDb.sha256 || '')}</code><br/>
+    <strong>MD5:</strong> <code>${escapeHtml(chatDb.md5 || '')}</code></p>
+    ${contactsDb.abs_path ? `
+      <hr style="border:none; border-top:1px solid #cbd5e1; margin:8px 0;" />
+      <p><strong>Banco de Contatos:</strong> <code>${escapeHtml(contactsDb.abs_path)}</code> (${escapeHtml(contactsDb.size_human || '')})<br/>
+      <strong>SHA-256:</strong> <code>${escapeHtml(contactsDb.sha256 || '')}</code><br/>
+      <strong>MD5:</strong> <code>${escapeHtml(contactsDb.md5 || '')}</code></p>
+    ` : ''}
+  </div>
+
+  <h2>2. METADADOS INTERNOS DO BANCO (Z_METADATA) E ESTATÍSTICAS GERAIS</h2>
+  <table>
+    <tr><th>UUID do Banco (Z_UUID)</th><td><code>${escapeHtml(core.z_uuid || '-')}</code></td><th>Versão do Modelo WhatsApp</th><td><code>${escapeHtml((core.model_versions || []).join(', ') || '-')}</code></td></tr>
+    <tr><th>Primeira Mensagem</th><td>${escapeHtml((bounds.first_message && bounds.first_message.formatted) || '-')}</td><th>Última Mensagem</th><td>${escapeHtml((bounds.last_message && bounds.last_message.formatted) || '-')}</td></tr>
+    <tr><th>Total de Conversas</th><td>${s.total_chats || 0} (${s.individual_chats || 0} individuais / ${s.group_chats || 0} grupos)</td><th>Total de Mensagens</th><td>${(s.total_messages || 0).toLocaleString('pt-BR')} (${(dirStats.sent_by_owner || 0).toLocaleString('pt-BR')} enviadas / ${(dirStats.received_by_owner || 0).toLocaleString('pt-BR')} recebidas)</td></tr>
+    <tr><th>Mídias Físicas (Pasta Media)</th><td>${s.disk_media_total || 0} arquivos (${s.disk_audio_count || 0} áudios / ${s.disk_image_count || 0} fotos)</td><th>Contatos (Contacts.sqlite)</th><td>${s.total_contacts || 0}</td></tr>
+  </table>
+
+  <h2>3. EVIDÊNCIAS SELECIONADAS E AUDITADAS (${bms.length} ITENS)</h2>
+  ${bms.length ? `
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Z_PK / Data</th>
+          <th>Conversa / Remetente</th>
+          <th>Conteúdo / Mídia / Hashes de Integridade</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${bms.map((b, i) => `
+          <tr>
+            <td><strong>${i + 1}</strong></td>
+            <td><code>Z_PK: ${escapeHtml(b.pk || 'N/A')}</code><br/>${escapeHtml(b.date_formatted)}</td>
+            <td><strong>${escapeHtml(b.session_name)}</strong><br/>De: ${escapeHtml(b.sender_name)}</td>
+            <td>
+              ${b.note ? `<div style="margin-bottom:4px;"><strong>Nota Pericial:</strong> ${escapeHtml(b.note)}</div>` : ''}
+              ${b.text ? `<div>${escapeHtml(b.text)}</div>` : ''}
+              ${b.media_filename ? `<div style="margin-top:4px;"><strong>Arquivo:</strong> <code>${escapeHtml(b.media_filename)}</code><br/><strong>SHA-256:</strong> <code>${escapeHtml(b.media_sha256)}</code></div>` : ''}
+            </td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  ` : `<p>Nenhuma evidência individual foi marcada para este relatório.</p>`}
+</body>
+</html>`;
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+    }
+
+    async function openTamperDetectorModal() {
+      const bodyEl = document.getElementById('tamperDetectorBody');
+      bodyEl.innerHTML = `<div style="padding:24px; text-align:center; color:var(--text-secondary);">🔍 Executando varredura forense de integridade, cabeçalho SQLite, lacunas de Z_PK e divergências de mídias...</div>`;
+      document.getElementById('tamperDetectorModal').classList.add('open');
+
+      const res = await fetch('/api/forensic/tamper-check');
+      const data = await res.json();
+      const lb = data.live_baseline || {};
+      const sh = data.sqlite_header || {};
+      const td = data.table_deletions || [];
+      const gaps = data.message_pk_gaps || {};
+      const md = data.media_discrepancies || {};
+      const ta = data.timestamp_anomalies || {};
+
+      const liveStatusHtml = lb.is_intact ? `
+        <div style="background:rgba(0,168,132,0.14); border:1px solid var(--accent); padding:12px 14px; border-radius:8px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <div>
+            <div style="font-weight:700; font-size:13.5px; color:#6ee7b7;">✅ 1. Verificação de Integridade em Tempo Real (Live Baseline SHA-256): INTACTA</div>
+            <div style="font-size:12px; color:var(--text-secondary);">
+              Todos os <strong>${lb.intact_count} / ${lb.total_monitored}</strong> arquivos (bancos SQLite + mídias na pasta Media) foram re-verificados agora (${escapeHtml(lb.verified_at)}) e possuem exatamente o mesmo hash SHA-256 de quando a sessão foi aberta (${escapeHtml(lb.baseline_captured_at)}).
+            </div>
+          </div>
+          <button class="btn btn-primary" onclick="openTamperDetectorModal()">🔄 Re-verificar Hashes Agora</button>
+        </div>
+      ` : `
+        <div style="background:rgba(239,68,68,0.18); border:1px solid #ef4444; padding:12px 14px; border-radius:8px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div style="font-weight:700; font-size:14px; color:#fca5a5;">🚨 ALERTA CRÍTICO: ALTERAÇÃO DETECTADA NOS ARQUIVOS NO DISCO!</div>
+            <button class="btn" onclick="openTamperDetectorModal()">🔄 Re-verificar Agora</button>
+          </div>
+          <p style="margin-top:4px; color:#fecaca;">
+            Foram detectadas alterações nos arquivos desde o carregamento inicial (${escapeHtml(lb.baseline_captured_at)}):
+            <strong>${(lb.modified_files || []).length} modificados</strong>,
+            <strong>${(lb.missing_files || []).length} removidos</strong>,
+            <strong>${(lb.added_files || []).length} adicionados</strong>.
+          </p>
+          ${(lb.modified_files || []).map(f => `
+            <div style="margin-top:6px; padding:6px 8px; background:rgba(0,0,0,0.35); border-radius:4px; font-family:monospace; font-size:11px;">
+              ⚠️ <strong>MODIFICADO:</strong> ${escapeHtml(f.filename)} (${escapeHtml(f.role)})<br/>
+              SHA-256 Esperado: ${escapeHtml(f.expected_sha256)}<br/>
+              SHA-256 Atual   : <span style="color:#fca5a5;">${escapeHtml(f.current_sha256)}</span>
+            </div>
+          `).join('')}
+          ${(lb.missing_files || []).map(f => `
+            <div style="margin-top:6px; padding:6px 8px; background:rgba(0,0,0,0.35); border-radius:4px; font-family:monospace; font-size:11px; color:#fca5a5;">
+              ❌ <strong>ARQUIVO REMOVIDO:</strong> ${escapeHtml(f.filename)} (SHA-256 original: ${escapeHtml(f.expected_sha256)})
+            </div>
+          `).join('')}
+        </div>
+      `;
+
+      const sqliteHeaderHtml = `
+        <div style="background:#182229; padding:12px; border-radius:8px; border:1px solid var(--border);">
+          <h4 style="color:#38bdf8; margin-bottom:8px;">🔬 2. Auditoria do Cabeçalho Binário SQLite (Primeiros 100 Bytes)</h4>
+          <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:6px 14px; font-size:12px;">
+            <div><strong>Assinatura:</strong> <code>${escapeHtml(sh.magic || '-')}</code></div>
+            <div><strong>Versão SQLite que Gravou:</strong> <code>${escapeHtml(sh.sqlite_engine_version || '-')}</code></div>
+            <div><strong>PRAGMA quick_check:</strong> <strong style="color:${sh.pragma_quick_check === 'ok' ? '#34d399' : '#f87171'};">${escapeHtml(sh.pragma_quick_check || '-')}</strong></div>
+            <div><strong>Contador de Modificações:</strong> <code>${(sh.file_change_counter || 0).toLocaleString('pt-BR')}</code></div>
+            <div><strong>Version-Valid-For:</strong> <code>${(sh.version_valid_for || 0).toLocaleString('pt-BR')}</code> (${sh.header_counter_match ? '✅ Consistente' : '⚠️ Divergente'})</div>
+            <div><strong>Páginas / Tamanho:</strong> ${(sh.page_count || 0).toLocaleString('pt-BR')} págs × ${sh.page_size || 0} B</div>
+            <div><strong>Páginas Livres (Freelist):</strong> <code>${sh.freelist_pages || 0}</code></div>
+            <div style="grid-column: span 2;"><strong>Diagnóstico de Compactação (VACUUM):</strong> ${sh.was_vacuumed_or_rebuilt ? '<span style="color:#fbbf24;">⚠️ Freelist = 0 com lacunas de Z_PK (Banco passou por VACUUM ou limpeza pós-exclusão)</span>' : '<span style="color:#34d399;">Páginas livres preservadas</span>'}</div>
+          </div>
+        </div>
+      `;
+
+      const deletionsTableHtml = `
+        <div style="background:#182229; padding:12px; border-radius:8px; border:1px solid var(--border);">
+          <h4 style="color:#fbbf24; margin-bottom:6px;">🗑️ 3. Identificador de Registros Apagados (Auditoria Z_PRIMARYKEY vs Registros Atuais)</h4>
+          <p style="font-size:11.5px; color:var(--text-secondary); margin-bottom:8px;">
+            A tabela interna <code>Z_PRIMARYKEY</code> do CoreData guarda o maior ID já criado (<code>Z_MAX</code>). Quando mensagens, chats ou mídias são apagados, o <code>COUNT(*)</code> fica menor que o <code>Z_MAX</code>, revelando exatamente quantos registros foram deletados antes ou após a extração.
+          </p>
+          <div style="overflow-x:auto;">
+            <table style="width:100%; border-collapse:collapse; font-size:11.5px;">
+              <thead>
+                <tr style="background:#111b21; color:var(--text-secondary); text-align:left;">
+                  <th style="padding:6px 8px; border-bottom:1px solid var(--border);">Tabela SQLite</th>
+                  <th style="padding:6px 8px; border-bottom:1px solid var(--border);">Registros Atuais</th>
+                  <th style="padding:6px 8px; border-bottom:1px solid var(--border);">Maior ID Criado (Z_MAX)</th>
+                  <th style="padding:6px 8px; border-bottom:1px solid var(--border);">Registros Apagados / Faltantes</th>
+                  <th style="padding:6px 8px; border-bottom:1px solid var(--border);">% Removido</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${td.map(row => `
+                  <tr style="border-bottom:1px solid rgba(255,255,255,0.04);">
+                    <td style="padding:5px 8px;"><code>${escapeHtml(row.table)}</code></td>
+                    <td style="padding:5px 8px;"><strong>${row.current_rows.toLocaleString('pt-BR')}</strong></td>
+                    <td style="padding:5px 8px;"><code>${row.z_max_watermark.toLocaleString('pt-BR')}</code></td>
+                    <td style="padding:5px 8px; color:${row.estimated_deleted_rows > 0 ? '#fbbf24' : 'var(--text-secondary)'}; font-weight:${row.estimated_deleted_rows > 0 ? '700' : '400'};">
+                      ${row.estimated_deleted_rows > 0 ? `⚠️ ${row.estimated_deleted_rows.toLocaleString('pt-BR')} apagados` : '0'}
+                    </td>
+                    <td style="padding:5px 8px;">${row.deletion_ratio_pct}%</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+          <div style="margin-top:10px;">
+            <strong style="color:#38bdf8;">🔎 Maiores Blocos de Mensagens Apagadas (Lacunas de Z_PK em ZWAMESSAGE — Total: ${(gaps.total_missing_pks || 0).toLocaleString('pt-BR')} IDs ausentes em ${(gaps.total_gap_blocks || 0).toLocaleString('pt-BR')} hiatos):</strong>
+            <div style="display:grid; grid-template-columns: repeat(2, 1fr); gap:6px; margin-top:6px; max-height:175px; overflow-y:auto;">
+              ${(gaps.largest_gaps || []).slice(0, 14).map(g => `
+                <div style="background:#111b21; padding:6px 9px; border-radius:5px; border:1px solid var(--border); font-size:11px; display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                  <div>
+                    <strong style="color:#fbbf24;">-${g.missing_count} msgs</strong> (Z_PK <code>${g.start_pk}..${g.end_pk}</code>)<br/>
+                    <span style="color:var(--text-secondary);">Próx: ${escapeHtml(g.session_name || '-')} (${escapeHtml(g.context_date || '-')})</span>
+                  </div>
+                  ${g.session_pk && g.after_pk ? `<button class="btn" style="padding:2px 6px; font-size:10.5px;" onclick="document.getElementById('tamperDetectorModal').classList.remove('open'); openChatAtMessage(${g.session_pk}, ${g.after_pk}, '')">Ver ponto</button>` : ''}
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+
+      const mediaDiscrepanciesHtml = `
+        <div style="background:#182229; padding:12px; border-radius:8px; border:1px solid var(--border);">
+          <h4 style="color:#f87171; margin-bottom:6px;">🖼️ 4. Divergências entre Banco SQLite e Arquivo Físico na Pasta Media (${md.total || 0} casos detectados)</h4>
+          <p style="font-size:11.5px; color:var(--text-secondary); margin-bottom:8px;">
+            Compara o tamanho em bytes (<code>ZFILESIZE</code>) e a resolução em pixels (<code>ZLATITUDE/ZLONGITUDE</code>) gravados originalmente pelo WhatsApp na tabela <code>ZWAMEDIAITEM</code> com o arquivo físico real encontrado na pasta <code>Media/</code>. Divergências indicam que o arquivo no disco foi recomprimido, redimensionado ou substituído após o registro no banco.
+          </p>
+          <div style="display:flex; flex-direction:column; gap:6px; max-height:210px; overflow-y:auto;">
+            ${(md.items || []).map(item => `
+              <div style="background:#111b21; padding:8px 10px; border-radius:6px; border:1px solid rgba(239,68,68,0.35); font-size:11.5px;">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <strong>Z_PK #${item.msg_pk} • ${escapeHtml(item.session_name)} (${escapeHtml(item.sender_name)}) — <code>${escapeHtml(item.filename)}</code></strong>
+                  <div style="display:flex; gap:6px;">
+                    <button class="btn" style="padding:1px 7px; font-size:10.5px;" onclick="openRawSqliteModal(${item.msg_pk})">🔬 SQLite</button>
+                    <button class="btn" style="padding:1px 7px; font-size:10.5px;" onclick="document.getElementById('tamperDetectorModal').classList.remove('open'); openChatAtMessage(${item.session_pk}, ${item.msg_pk}, '')">💬 Ver no Chat</button>
+                  </div>
+                </div>
+                <ul style="padding-left:18px; margin-top:4px; color:#fca5a5;">
+                  ${(item.issues || []).map(iss => `<li>${escapeHtml(iss)}</li>`).join('')}
+                </ul>
+                <div style="font-family:monospace; font-size:10.5px; color:var(--text-secondary); margin-top:3px;">SHA-256 atual: ${escapeHtml(item.sha256 || '')}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+
+      const timestampAnomaliesHtml = `
+        <div style="background:#182229; padding:12px; border-radius:8px; border:1px solid var(--border);">
+          <h4 style="color:#38bdf8; margin-bottom:6px;">⏱️ 5. Anomalias de Timestamp e Manipulação Pós-Extração (Anonimização / Truncamento)</h4>
+          <div style="display:grid; grid-template-columns: repeat(2, 1fr); gap:8px; margin-bottom:8px;">
+            <div style="background:#111b21; padding:8px 10px; border-radius:6px; border:1px solid var(--border);">
+              <div style="color:var(--text-secondary); font-size:11px;">Timestamps Truncados (< 1.000.000 no SQLite)</div>
+              <strong style="font-size:15px; color:#fbbf24;">${(ta.truncated_timestamps_count || 0).toLocaleString('pt-BR')} mensagens</strong>
+              <div style="font-size:11px; color:var(--text-secondary); margin-top:2px;">Indica execução de script de anonimização/edição sobre a coluna <code>ZMESSAGEDATE</code> (ex.: <code>49546</code> em vez de <code>495460000</code>).</div>
+            </div>
+            <div style="background:#111b21; padding:8px 10px; border-radius:6px; border:1px solid var(--border);">
+              <div style="color:var(--text-secondary); font-size:11px;">Inversões Cronológicas Severas (ZSORT vs Data)</div>
+              <strong style="font-size:15px; color:${(ta.chronological_inversions_count || 0) > 0 ? '#f87171' : '#34d399'};">${ta.chronological_inversions_count || 0} ocorrências</strong>
+              <div style="font-size:11px; color:var(--text-secondary); margin-top:2px;">Verifica se alguma mensagem com <code>ZSORT</code> superior possui relógio retrocedido em relação à mensagem anterior.</div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      bodyEl.innerHTML = liveStatusHtml + sqliteHeaderHtml + deletionsTableHtml + mediaDiscrepanciesHtml + timestampAnomaliesHtml;
+    }
+
+    const dsState = {
+      sessionPk: null,
+      direction: 'all',
+      onlyExactTs: false
+    };
+
+    function formatDurationSec(sec) {
+      if (sec === null || sec === undefined) return 'N/A';
+      const s = Math.round(Number(sec));
+      if (s < 60) return `${s}s`;
+      if (s < 3600) {
+        const m = Math.floor(s / 60);
+        const rem = s % 60;
+        return rem > 0 ? `${m}m ${rem}s` : `${m}m`;
+      }
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      return `${h}h ${m}m`;
+    }
+
+    async function openDataScienceModal(sessionPk = undefined) {
+      if (sessionPk !== undefined) {
+        dsState.sessionPk = sessionPk || null;
+      }
+      const bodyEl = document.getElementById('dataScienceBody');
+      bodyEl.innerHTML = `<div style="padding:28px; text-align:center; color:var(--text-secondary);">📊 Processando modelos estatísticos, séries temporais, Z-Score de anomalias e matriz de destinatários...</div>`;
+      document.getElementById('dataScienceModal').classList.add('open');
+
+      const params = new URLSearchParams({
+        direction: dsState.direction,
+        only_exact_ts: dsState.onlyExactTs
+      });
+      if (dsState.sessionPk !== null && dsState.sessionPk !== '') {
+        params.set('session_pk', dsState.sessionPk);
+      }
+
+      const res = await fetch(`/api/analytics/temporal?${params}`);
+      const data = await res.json();
+      const k = data.kpis || {};
+      const flt = data.filters || {};
+      const monthly = data.monthly_timeline || [];
+      const peakDays = data.top_peak_days || [];
+      const hours = data.hourly_distribution || [];
+      const shifts = data.shifts_distribution || [];
+      const hm = data.heatmap_7x24 || { weekdays: [], matrix: [], max_value: 0 };
+      const recMatrix = data.recipients_matrix || [];
+      const chatsSel = data.chats_selector || [];
+
+      const pm = k.peak_month || {};
+      const pd = k.peak_day || {};
+      const ph = k.peak_hour || {};
+      const pw = k.peak_weekday || {};
+      const ds = k.dominant_shift || {};
+
+      const controlsHtml = `
+        <div style="background:#141e30; padding:12px 14px; border-radius:10px; border:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <span style="font-size:11.5px; color:var(--text-secondary); font-weight:700;">Direção:</span>
+            <span class="chip ${dsState.direction === 'all' ? 'active' : ''}" onclick="dsState.direction='all'; openDataScienceModal()">🔄 Todas (Enviadas + Recebidas)</span>
+            <span class="chip ${dsState.direction === 'sent' ? 'active' : ''}" onclick="dsState.direction='sent'; openDataScienceModal()">📤 Apenas Enviadas pelo Titular (Para Quem Enviei)</span>
+            <span class="chip ${dsState.direction === 'received' ? 'active' : ''}" onclick="dsState.direction='received'; openDataScienceModal()">📥 Apenas Recebidas</span>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <select class="select-box" style="width:270px; padding:5px 9px;" onchange="dsState.sessionPk=this.value ? Number(this.value) : null; openDataScienceModal()">
+              <option value="" ${!dsState.sessionPk ? 'selected' : ''}>🌐 Todas as Conversas (Global)</option>
+              ${chatsSel.map(c => `<option value="${c.pk}" ${dsState.sessionPk === c.pk ? 'selected' : ''}>${escapeHtml(c.name)} (${c.message_count} msgs)</option>`).join('')}
+            </select>
+            <span class="chip ${dsState.onlyExactTs ? 'active' : ''}" title="Filtra apenas mensagens cujo timestamp não sofreu truncamento de segundos/minutos" onclick="dsState.onlyExactTs=!dsState.onlyExactTs; openDataScienceModal()">⏱️ Apenas Timestamps Exatos</span>
+            ${dsState.sessionPk ? `<button class="btn" style="padding:4px 9px; font-size:11px;" onclick="dsState.sessionPk=null; openDataScienceModal()">✕ Limpar Alvo</button>` : ''}
+          </div>
+        </div>
+      `;
+
+      const kpiCardsHtml = `
+        <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:10px;">
+          <div style="background:#141e30; padding:12px; border-radius:10px; border:1px solid var(--border);">
+            <div style="font-size:11px; color:var(--text-secondary); font-weight:600;">📈 VOLUME & ASSIMETRIA DIRECIONAL</div>
+            <div style="font-size:20px; font-weight:800; color:var(--text-primary); margin:3px 0; font-variant-numeric:tabular-nums;">
+              ${(k.total_messages || 0).toLocaleString('pt-BR')} <span style="font-size:12px; font-weight:500; color:var(--text-secondary);">mensagens</span>
+            </div>
+            <div style="font-size:11.5px; color:var(--text-secondary);">
+              📤 Enviadas: <strong style="color:#34d399;">${(k.sent_count || 0).toLocaleString('pt-BR')} (${k.sent_pct || 0}%)</strong> •
+              📥 Recebidas: <strong style="color:#38bdf8;">${(k.received_count || 0).toLocaleString('pt-BR')} (${k.received_pct || 0}%)</strong>
+            </div>
+            <div style="font-size:11px; color:var(--text-secondary); margin-top:3px;">
+              Janela: <code>${escapeHtml(k.first_date)}</code> → <code>${escapeHtml(k.last_date)}</code> (${k.active_days || 0} dias ativos de ${k.span_days || 0} dias corridos • Densidade: <strong>${k.activity_density_pct || 0}%</strong>)
+            </div>
+          </div>
+
+          <div style="background:#141e30; padding:12px; border-radius:10px; border:1px solid var(--border);">
+            <div style="font-size:11px; color:var(--text-secondary); font-weight:600;">📐 ESTATÍSTICA DESCRITIVA DIÁRIA (POR DIA ATIVO)</div>
+            <div style="display:flex; gap:14px; align-items:baseline; margin:3px 0; font-variant-numeric:tabular-nums;">
+              <div><span style="font-size:11px; color:var(--text-secondary);">Média (μ):</span> <strong style="font-size:18px; color:#c4b5fd;">${k.mean_per_active_day || 0}</strong></div>
+              <div><span style="font-size:11px; color:var(--text-secondary);">Mediana (P50):</span> <strong style="font-size:18px; color:#34d399;">${k.median_per_active_day || 0}</strong></div>
+              <div><span style="font-size:11px; color:var(--text-secondary);">Desvio (σ):</span> <strong style="font-size:16px; color:#fbbf24;">±${k.std_per_active_day || 0}</strong></div>
+            </div>
+            <div style="font-size:11.5px; color:var(--text-secondary); font-variant-numeric:tabular-nums;">
+              Quartis: <code>P25 = ${k.p25_per_active_day || 0}</code> • <code>P75 = ${k.p75_per_active_day || 0}</code> • <code>P95 = ${k.p95_per_active_day || 0} msgs/dia</code>
+            </div>
+            <div style="font-size:11px; color:var(--text-secondary); margin-top:3px;">
+              Média de caracteres/msg: <strong>${k.avg_chars_per_msg || 0} chars</strong> • Latência mediana de resposta: <strong style="color:#7dd3fc;">${formatDurationSec(k.median_response_time_sec)}</strong>
+            </div>
+          </div>
+
+          <div style="background:#141e30; padding:12px; border-radius:10px; border:1px solid var(--border);">
+            <div style="font-size:11px; color:var(--text-secondary); font-weight:600;">🔥 PICOS TEMPORAIS & OUTLIER MÁXIMO (Z-SCORE)</div>
+            <div style="font-size:12px; margin-top:3px;">
+              📅 <strong>Dia de Maior Pico:</strong> <code style="color:#fbbf24;">${escapeHtml(pd.date_br || '-')}</code> — <strong>${(pd.total || 0).toLocaleString('pt-BR')} msgs</strong>
+              <span class="badge badge-cpf">+${pd.z_score || 0}σ</span>
+              ${pd.top_recipients && pd.top_recipients[0] ? `<div style="font-size:11px; color:#38bdf8;">↳ Principal Alvo no Dia: <strong>${escapeHtml(pd.top_recipients[0].name)}</strong> (${pd.top_recipients[0].total} msgs)</div>` : ''}
+            </div>
+            <div style="font-size:12px; margin-top:4px;">
+              🗓️ <strong>Mês de Maior Pico:</strong> <code style="color:#34d399;">${escapeHtml(pm.label || '-')}</code> — <strong>${(pm.total || 0).toLocaleString('pt-BR')} msgs</strong>
+              ${pm.top_recipients && pm.top_recipients[0] ? `<div style="font-size:11px; color:#38bdf8;">↳ Principal Alvo no Mês: <strong>${escapeHtml(pm.top_recipients[0].name)}</strong> (${pm.top_recipients[0].total} msgs)</div>` : ''}
+            </div>
+            <div style="font-size:11px; color:var(--text-secondary); margin-top:3px;">
+              🕒 Hora/Turno Pico: <strong>${escapeHtml(ph.label || '-')}</strong> (${escapeHtml(ds.label || '-')}) • Dia: <strong>${escapeHtml(pw.label || '-')}</strong>
+            </div>
+          </div>
+        </div>
+      `;
+
+      // Matriz "Para Quem e Quando"
+      const recipientsMatrixHtml = `
+        <div style="background:#141e30; padding:14px; border-radius:10px; border:1px solid var(--border);">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <div>
+              <h4 style="color:#34d399;">🎯 1. Matriz "Para Quem e Quando" — Cruzamento de Destinatários × Linha do Tempo (${recMatrix.length} principais)</h4>
+              <div style="font-size:11.5px; color:var(--text-secondary);">Mostra para quem mais mensagens foram enviadas, o período de contato (início e fim), exatamente em qual mês e dia houve o pico de mensagens com cada pessoa, o turno preferencial e a velocidade de resposta.</div>
+            </div>
+          </div>
+          <div style="overflow-x:auto; max-height:310px; overflow-y:auto;">
+            <table style="width:100%; border-collapse:collapse; font-size:11.5px; font-variant-numeric:tabular-nums;">
+              <thead>
+                <tr style="background:#0d131f; color:var(--text-secondary); text-align:left; position:sticky; top:0; z-index:2;">
+                  <th style="padding:7px 8px; border-bottom:1px solid var(--border);">#</th>
+                  <th style="padding:7px 8px; border-bottom:1px solid var(--border);">Destinatário / Conversa</th>
+                  <th style="padding:7px 8px; border-bottom:1px solid var(--border);">📤 Enviadas</th>
+                  <th style="padding:7px 8px; border-bottom:1px solid var(--border);">📥 Recebidas</th>
+                  <th style="padding:7px 8px; border-bottom:1px solid var(--border);">Total (%)</th>
+                  <th style="padding:7px 8px; border-bottom:1px solid var(--border);">Período (1ª → Última)</th>
+                  <th style="padding:7px 8px; border-bottom:1px solid var(--border);">🗓️ Mês de Pico</th>
+                  <th style="padding:7px 8px; border-bottom:1px solid var(--border);">📅 Dia de Pico</th>
+                  <th style="padding:7px 8px; border-bottom:1px solid var(--border);">🕒 Turno / Hora Pico</th>
+                  <th style="padding:7px 8px; border-bottom:1px solid var(--border);">⚡ Resp. Mediana</th>
+                  <th style="padding:7px 8px; border-bottom:1px solid var(--border);">Ações</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${recMatrix.map((r, idx) => `
+                  <tr style="border-bottom:1px solid rgba(148,163,184,0.08);">
+                    <td style="padding:6px 8px; font-weight:700; color:${idx < 3 ? '#fbbf24' : 'var(--text-secondary)'};">${idx + 1}º</td>
+                    <td style="padding:6px 8px;">
+                      <strong style="color:var(--text-primary);">${escapeHtml(r.name)}</strong>
+                      ${r.is_group ? '<span class="badge badge-group" style="margin-left:4px;">Grupo</span>' : ''}
+                      <div style="font-size:10px; color:var(--text-secondary); font-family:var(--font-mono);">${escapeHtml(r.jid)}</div>
+                    </td>
+                    <td style="padding:6px 8px; color:#34d399; font-weight:700;">${r.sent.toLocaleString('pt-BR')}</td>
+                    <td style="padding:6px 8px; color:#38bdf8;">${r.received.toLocaleString('pt-BR')}</td>
+                    <td style="padding:6px 8px;"><strong>${r.total.toLocaleString('pt-BR')}</strong> <span style="color:var(--text-secondary);">(${r.pct_of_total}%)</span></td>
+                    <td style="padding:6px 8px; font-size:11px;">
+                      <code>${escapeHtml(r.first_date)}</code> → <code>${escapeHtml(r.last_date)}</code>
+                      <div style="font-size:10px; color:var(--text-secondary);">${r.active_days} dias ativos (${r.mean_per_active_day}/dia)</div>
+                    </td>
+                    <td style="padding:6px 8px;">
+                      <code style="color:#c4b5fd;">${escapeHtml(r.peak_month.label)}</code>
+                      <span style="color:var(--text-secondary);">(${r.peak_month.count} msgs)</span>
+                    </td>
+                    <td style="padding:6px 8px;">
+                      <code style="color:#fbbf24;">${escapeHtml(r.peak_day.date_br)}</code>
+                      <span style="color:var(--text-secondary);">(${r.peak_day.count} msgs)</span>
+                    </td>
+                    <td style="padding:6px 8px; font-size:11px;">
+                      ${escapeHtml(r.dominant_shift.split(' ')[0])} (<strong>${escapeHtml(r.peak_hour.label)}</strong>)
+                    </td>
+                    <td style="padding:6px 8px; color:#7dd3fc;">${formatDurationSec(r.median_reply_sec)}</td>
+                    <td style="padding:6px 8px;">
+                      <div style="display:flex; gap:4px;">
+                        <button class="btn" style="padding:2px 6px; font-size:10.5px;" title="Isolar estatísticas apenas para esta conversa" onclick="dsState.sessionPk=${r.session_pk}; openDataScienceModal()">📊 Isolar</button>
+                        <button class="btn" style="padding:2px 6px; font-size:10.5px;" title="Abrir mensagens desta conversa" onclick="document.getElementById('dataScienceModal').classList.remove('open'); openChat(${r.session_pk})">💬 Chat</button>
+                      </div>
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+
+      // Série Temporal Mensal ("Quando no tempo mais mensagens foram enviadas e Para Quem")
+      const maxMonthVal = monthly.length ? Math.max(1, ...monthly.map(m => m.total)) : 1;
+      const monthlyTimelineHtml = `
+        <div style="background:#141e30; padding:14px; border-radius:10px; border:1px solid var(--border);">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:8px;">
+            <div>
+              <h4 style="color:#c4b5fd;">🗓️ 2. Série Temporal Mensal — Quando Mais Mensagens Foram Enviadas e Para Quem (${monthly.length} meses ativos)</h4>
+              <div style="font-size:11.5px; color:var(--text-secondary);">Evolução cronológica mês a mês com barra empilhada (<span style="color:#10b981;">■ Enviadas pelo Titular</span> / <span style="color:#38bdf8;">■ Recebidas</span>) e os principais destinatários de cada mês.</div>
+            </div>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:6px; max-height:320px; overflow-y:auto; padding-right:4px;">
+            ${monthly.map(m => {
+              const sentPctWidth = Math.round((m.sent / maxMonthVal) * 100);
+              const recvPctWidth = Math.round((m.received / maxMonthVal) * 100);
+              const isPeak = pm && pm.month_key === m.month_key;
+              return `
+                <div style="display:grid; grid-template-columns: 78px 115px 1fr 1.25fr; align-items:center; gap:10px; padding:5px 8px; background:${isPeak ? 'rgba(139,92,246,0.14)' : '#0d131f'}; border:1px solid ${isPeak ? 'rgba(139,92,246,0.45)' : 'rgba(148,163,184,0.08)'}; border-radius:7px; font-size:11.5px; font-variant-numeric:tabular-nums;">
+                  <div style="font-weight:700; font-family:var(--font-mono); color:${isPeak ? '#c4b5fd' : 'var(--text-primary)'};">
+                    ${escapeHtml(m.label)} ${isPeak ? '🔥' : ''}
+                  </div>
+                  <div>
+                    <strong>${m.total.toLocaleString('pt-BR')}</strong>
+                    <span style="font-size:10.5px; color:var(--text-secondary);">(${m.sent}↑ / ${m.received}↓)</span>
+                  </div>
+                  <div style="width:100%; height:10px; background:#172236; border-radius:999px; overflow:hidden; display:flex;">
+                    <div style="width:${sentPctWidth}%; height:100%; background:#10b981;" title="Enviadas pelo Titular: ${m.sent}"></div>
+                    <div style="width:${recvPctWidth}%; height:100%; background:#38bdf8;" title="Recebidas: ${m.received}"></div>
+                  </div>
+                  <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                    ${(m.top_recipients || []).slice(0, 3).map(tr => `
+                      <span class="badge" style="cursor:pointer;" title="Clique para abrir conversa com ${escapeHtml(tr.name)} (Enviadas: ${tr.sent} | Recebidas: ${tr.received})" onclick="document.getElementById('dataScienceModal').classList.remove('open'); openChat(${tr.session_pk})">
+                        👤 ${escapeHtml(tr.name.slice(0, 18))}: <strong>${tr.total}</strong> (${tr.sent}↑)
+                      </span>
+                    `).join('')}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+
+      // Top Dias de Pico / Outliers (Z-Score)
+      const peakDaysHtml = `
+        <div style="background:#141e30; padding:14px; border-radius:10px; border:1px solid var(--border);">
+          <h4 style="color:#fbbf24; margin-bottom:4px;">⚡ 3. Detecção de Anomalias Diárias — Top Dias de Maior Pico (Outliers Z-Score) e Destinatários</h4>
+          <p style="font-size:11.5px; color:var(--text-secondary); margin-bottom:8px;">
+            Identifica estatisticamente os dias que mais desviaram da média diária (<code>μ = ${k.mean_per_active_day} msgs/dia</code>, <code>σ = ${k.std_per_active_day}</code>) e revela com quem o titular concentrou as comunicações naquela data específica.
+          </p>
+          <div style="display:grid; grid-template-columns: repeat(2, 1fr); gap:8px; max-height:240px; overflow-y:auto;">
+            ${peakDays.slice(0, 14).map((d, i) => `
+              <div style="background:#0d131f; padding:8px 10px; border-radius:8px; border:1px solid var(--border); display:flex; flex-direction:column; gap:4px; font-variant-numeric:tabular-nums;">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <div>
+                    <strong style="color:${i < 3 ? '#fbbf24' : 'var(--text-primary)'};">#${i + 1} — ${escapeHtml(d.date_br)} (${escapeHtml(d.weekday)})</strong>
+                  </div>
+                  <div style="display:flex; gap:6px; align-items:center;">
+                    <span class="badge badge-cpf">+${d.z_score}σ</span>
+                    <strong style="color:#34d399;">${d.total} msgs</strong> <span style="font-size:10.5px; color:var(--text-secondary);">(${d.sent}↑/${d.received}↓)</span>
+                  </div>
+                </div>
+                <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                  ${(d.top_recipients || []).map(tr => `
+                    <span class="badge" style="cursor:pointer;" onclick="document.getElementById('dataScienceModal').classList.remove('open'); openChat(${tr.session_pk})">
+                      🎯 ${escapeHtml(tr.name.slice(0, 22))}: <strong>${tr.total}</strong> (${tr.sent}↑)
+                    </span>
+                  `).join('')}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+
+      // Pattern-of-Life: Distribuição Horária 00h-23h + Turnos + Heatmap 7x24
+      const maxHourVal = hours.length ? Math.max(1, ...hours.map(h => h.total)) : 1;
+      const hmMax = Math.max(1, hm.max_value || 1);
+
+      const patternOfLifeHtml = `
+        <div style="background:#141e30; padding:14px; border-radius:10px; border:1px solid var(--border);">
+          <h4 style="color:#38bdf8; margin-bottom:4px;">🕒 4. Padrão de Vida (Pattern-of-Life): Distribuição Horária (00h–23h), Turnos e Heatmap 7×24</h4>
+          <p style="font-size:11.5px; color:var(--text-secondary); margin-bottom:10px;">
+            Mapeia a rotina horária e semanal de uso do aplicativo. Passe o mouse sobre qualquer barra ou célula do Heatmap para ver o volume exato e o principal interlocutor daquela faixa horária.
+          </p>
+
+          <!-- Cards de Turnos -->
+          <div style="display:grid; grid-template-columns: repeat(4, 1fr); gap:8px; margin-bottom:12px;">
+            ${shifts.map(sh => `
+              <div style="background:#0d131f; padding:8px 10px; border-radius:8px; border:1px solid var(--border);">
+                <div style="font-size:11px; color:var(--text-secondary);">${escapeHtml(sh.label)}</div>
+                <div style="font-size:15px; font-weight:700; color:var(--text-primary); margin:2px 0;">
+                  ${sh.total.toLocaleString('pt-BR')} <span style="font-size:11px; color:#34d399;">(${sh.pct}%)</span>
+                </div>
+                ${sh.top_recipient ? `<div style="font-size:10.5px; color:#38bdf8;">Alvo: ${escapeHtml(sh.top_recipient.name.slice(0, 22))} (${sh.top_recipient.count})</div>` : ''}
+              </div>
+            `).join('')}
+          </div>
+
+          <!-- Gráfico de Colunas 00h-23h -->
+          <div style="background:#0d131f; padding:12px 10px 8px 10px; border-radius:8px; border:1px solid var(--border); margin-bottom:12px;">
+            <div style="font-size:11px; font-weight:600; color:var(--text-secondary); margin-bottom:8px;">Volume por Hora do Dia (00h às 23h — UTC-3):</div>
+            <div style="display:grid; grid-template-columns: repeat(24, 1fr); gap:4px; align-items:end; height:110px;">
+              ${hours.map(h => {
+                const hPct = Math.max(4, Math.round((h.total / maxHourVal) * 100));
+                const topName = h.top_recipient ? `${h.top_recipient.name} (${h.top_recipient.count})` : '-';
+                return `
+                  <div style="display:flex; flex-direction:column; align-items:center; height:100%; justify-content:flex-end;" title="${h.label}: ${h.total} msgs (${h.sent} enviadas / ${h.received} recebidas) | Principal: ${escapeHtml(topName)}">
+                    <div style="font-size:9.5px; color:var(--text-secondary); margin-bottom:2px;">${h.total > 0 ? h.total : ''}</div>
+                    <div style="width:100%; height:${hPct}%; background:linear-gradient(180deg, #38bdf8, #10b981); border-radius:3px 3px 0 0;"></div>
+                    <div style="font-size:9.5px; color:var(--text-secondary); margin-top:4px; font-family:var(--font-mono);">${h.label}</div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- Heatmap 7x24 (Dia da Semana x Hora) -->
+          <div style="background:#0d131f; padding:12px; border-radius:8px; border:1px solid var(--border); overflow-x:auto;">
+            <div style="font-size:11px; font-weight:600; color:var(--text-secondary); margin-bottom:8px;">Matriz de Calor Semanal 7×24 (Dia da Semana × Hora do Dia):</div>
+            <table style="width:100%; border-collapse:separate; border-spacing:2px; font-size:10px; font-family:var(--font-mono);">
+              <thead>
+                <tr>
+                  <th style="text-align:left; color:var(--text-secondary); padding-right:6px;">Dia \\ Hora</th>
+                  ${Array.from({ length: 24 }, (_, h) => `<th style="color:var(--text-secondary); text-align:center;">${String(h).padStart(2, '0')}h</th>`).join('')}
+                </tr>
+              </thead>
+              <tbody>
+                ${(hm.matrix || []).map((row, wIdx) => `
+                  <tr>
+                    <td style="font-weight:700; color:var(--text-secondary); padding-right:6px; white-space:nowrap;">${escapeHtml((hm.weekdays || [])[wIdx] || '')}</td>
+                    ${row.map((val, hIdx) => {
+                      const alpha = val === 0 ? 0.04 : Math.min(0.95, 0.15 + (val / hmMax) * 0.8);
+                      const bg = val === 0 ? 'rgba(148,163,184,0.05)' : `rgba(16, 185, 129, ${alpha.toFixed(2)})`;
+                      const fg = alpha > 0.55 ? '#04130d' : (val > 0 ? '#d1fae5' : 'rgba(148,163,184,0.25)');
+                      return `<td style="background:${bg}; color:${fg}; text-align:center; padding:4px 2px; border-radius:3px; font-weight:${val > 0 ? '700' : '400'};" title="${escapeHtml((hm.weekdays || [])[wIdx] || '')} às ${String(hIdx).padStart(2, '0')}h: ${val} mensagens">${val > 0 ? val : '·'}</td>`;
+                    }).join('')}
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+
+      bodyEl.innerHTML = controlsHtml + kpiCardsHtml + recipientsMatrixHtml + monthlyTimelineHtml + peakDaysHtml + patternOfLifeHtml;
+    }
+
+    async function shutdownServer() {
+      if (!confirm('Deseja realmente encerrar o servidor local de perícia?')) return;
+      try {
+        await fetch('/api/shutdown', { method: 'POST' });
+        document.body.innerHTML = `
+          <div style="margin:auto; text-align:center; padding:40px; color:#e9edef;">
+            <h2 style="color:#34d399; margin-bottom:10px;">🛑 Servidor Encerrado com Segurança</h2>
+            <p style="color:#8696a0;">O servidor FastAPI/Uvicorn foi desligado e todas as conexões de leitura com os bancos SQLite foram fechadas.</p>
+          </div>
+        `;
+      } catch (e) {
+        alert('Servidor encerrado.');
+      }
+    }
+
+    // Exclusividade de reprodução de áudio/vídeo (pausa outros players automaticamente ao dar play)
+    document.addEventListener('play', (e) => {
+      if (e.target && (e.target.tagName === 'AUDIO' || e.target.tagName === 'VIDEO')) {
+        document.querySelectorAll('audio, video').forEach((mediaEl) => {
+          if (mediaEl !== e.target && !mediaEl.paused) {
+            mediaEl.pause();
+          }
+        });
+      }
+    }, true);
+
+    // Atalhos de teclado forenses (Escape fecha modais; Ctrl+K / Cmd+K foca na caixa de busca ativa)
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        document.querySelectorAll('.modal-backdrop.open').forEach(m => m.classList.remove('open'));
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        const searchInput = document.querySelector('#sidebarControls input.input-text');
+        if (searchInput) {
+          searchInput.focus();
+          searchInput.select();
+        }
+      }
+    });
+
+    // Inicialização
+    (async function init() {
+      await loadStatus();
+      renderSidebarControls();
+      await refreshSidebarList();
+    })();
+  </script>
+</body>
+</html>
